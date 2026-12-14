@@ -501,8 +501,9 @@
     const x = (v) => pad.l + ((v - lo) / (hi - lo)) * iw;
     const plotBottom = H - pad.b;
 
-    let g = `<rect class="mband" x="${x(285)}" y="${pad.t - 6}" width="${x(307) - x(285)}" height="${plotBottom - pad.t + 6}"/>`;
-    g += `<text x="${(x(285) + x(307)) / 2}" y="${pad.t - 12}" text-anchor="middle">At analysis $285–307</text>`;
+    const AT = 285.47;  // share price at the time of analysis, as in the white paper
+    let g = `<line class="mline" x1="${x(AT)}" x2="${x(AT)}" y1="${pad.t - 6}" y2="${pad.t + rowH * d.scenarios.length + 30}"/>`;
+    g += `<text x="${x(AT)}" y="${pad.t - 12}" text-anchor="middle">At analysis $${AT}</text>`;
     for (let t = lo; t <= hi; t += step) {
       g += `<text x="${x(t)}" y="${H - 6}" text-anchor="${t === lo ? 'start' : 'middle'}">$${t}</text>`;
     }
@@ -518,7 +519,9 @@
       g += `<text class="${strong ? 'lab-strong' : ''}" x="${pad.l}" y="${top + 16}">${esc(s.name)}</text>`;
       g += `<line class="track" x1="${pad.l}" x2="${pad.l + iw}" y1="${ty}" y2="${ty}"/>`;
       g += `<circle class="dot" cx="${x(s.price)}" cy="${ty}" r="5.5"/>`;
-      g += `<text class="lab-strong" x="${x(s.price) + 11}" y="${ty + 4}">${esc(s.priceRaw)}</text>`;
+      // A label that would sit on the analysis-price line goes on the left of its dot.
+      const near = x(AT) > x(s.price) && x(AT) - x(s.price) < 80;
+      g += `<text class="lab-strong" x="${x(s.price) + (near ? -11 : 11)}" y="${ty + 4}"${near ? ' text-anchor="end"' : ''}>${esc(s.priceRaw)}</text>`;
       g += `<rect class="hit" x="0" y="${top + 2}" width="${W}" height="${rowH - 2}" data-tip="${esc(tip.join('|'))}"/>`;
     });
 
@@ -533,11 +536,11 @@
       g += `<rect class="hit" x="0" y="${top + 2}" width="${W}" height="${rowH - 2}" data-tip="${esc(['SYK last price', lastRaw + ' · ' + stamp(live.time), 'Source: ' + feed.quotes.source + ', delayed'].join('|'))}"/>`;
     }
 
-    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Implied share price for four DCF scenarios, from $212.85 to $355.77, against a market range of $285 to $307 at the time of analysis${last ? ' and a last price of $' + fmtNum(last, 2) : ''}. The table is under Valuation Data.">${g}</svg>`;
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Implied share price for four DCF scenarios, from $212.85 to $355.77, against a share price of $285.47 at the time of analysis${last ? ' and a last price of $' + fmtNum(last, 2) : ''}. The table is under Valuation Data.">${g}</svg>`;
 
     $('#valLegend').innerHTML = `
       <span><i class="round"></i>Implied share price</span>
-      <span><i class="bandkey"></i>Market price at analysis</span>
+      <span><i class="mkey"></i>Share price at analysis</span>
       ${last ? '<span><i class="ring"></i>Last price, delayed</span>' : ''}`;
     const line = $('#valLive');
     line.hidden = !last;

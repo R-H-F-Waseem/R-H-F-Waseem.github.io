@@ -398,7 +398,7 @@ h1 {
 .chart .hit { fill: transparent; cursor: default; }
 .chart .hover-rule { stroke: var(--line-strong); stroke-width: 1; opacity: 0; pointer-events: none; }
 .chart .hit:hover + .hover-rule { opacity: 1; }
-.chart .mband { fill: var(--band); }
+.chart .mline { stroke: var(--muted); stroke-width: 1.5; }
 .chart .track { stroke: var(--line); stroke-width: 1; }
 .chart .ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .live-line { margin-top: 10px; font-size: 13.5px; color: var(--muted); max-width: 80ch; }
@@ -409,7 +409,7 @@ h1 {
 .legend i.est { opacity: 0.42; }
 .legend i.ring { background: var(--panel); border: 2px solid var(--series); border-radius: 50%; }
 .legend i.round { border-radius: 50%; }
-.legend i.bandkey { background: var(--band); border: 1px solid var(--line-strong); }
+.legend i.mkey { width: 2px; height: 12px; border-radius: 0; background: var(--muted); }
 
 .tip {
   position: fixed; z-index: 60; pointer-events: none;
