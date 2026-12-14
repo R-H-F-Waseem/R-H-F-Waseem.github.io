@@ -16,6 +16,9 @@
   // feed.json is built on a schedule by .github/workflows/feed.yml (feed/build_feed.py) and published
   // to the feed-data branch. Quotes are delayed; headlines link to their publishers.
   const FEED_URL = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/feed-data/feed.json';
+  // Near-live quotes from the Cloudflare relay in relay/quote-relay.js. Empty means the
+  // scheduled feed alone is used.
+  const RELAY_URL = '';
   let feed = null;
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
@@ -175,11 +178,16 @@
     if (!sched.length) return;
     const latest = sched.map((q) => q.time).sort().pop();
     const age = Math.round((Date.now() - Date.parse(latest)) / 60000);
-    const stale = $('#session').dataset.state === 'open' && age > STALE_MIN;
+    const open = $('#session').dataset.state === 'open';
+    const stale = open && age > STALE_MIN;
+    const near = open && relayOk && age <= 5;
+    const head = stale ? 'Stale' : near ? 'Near live' : 'Delayed';
     const why = stale
       ? 'The quote feed has not refreshed for ' + age + ' minutes. These prices are out of date.'
-      : 'Quotes from ' + feed.quotes.source + ', delayed and refreshed on a schedule. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.';
-    ['quoteTag', 'miniTag'].forEach((id) => setTag(id, stale ? 'Stale' : 'Delayed', stamp(latest), why));
+      : near
+        ? 'Quotes from ' + feed.quotes.source + ', refreshed every 20 seconds; some exchanges delay their data. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.'
+        : 'Quotes from ' + feed.quotes.source + ', delayed and refreshed on a schedule. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.';
+    ['quoteTag', 'miniTag'].forEach((id) => setTag(id, head, stamp(latest), why));
     ['#quoteRibbon', '#miniRibbon'].forEach((sel) => $(sel).classList.toggle('is-stale', stale));
   }
 
@@ -189,14 +197,25 @@
   const COINBASE_WS = 'wss://ws-feed.exchange.coinbase.com';
   const LIVE = { 'BTC-USD': { symbol: 'Bitcoin', link: 'https://www.coinbase.com/price/bitcoin' } };
   const liveTicks = {};
+  const relayQuotes = {};
   const painted = {};
+  const dirty = new Set();
   let ws = null;
   let wsRetry = 0;
   let wsTimer = 0;
-  let liveDirty = false;
+  let relayOk = false;
+  let relayTimer = 0;
 
+  // Newer relay quotes replace scheduled ones; Coinbase replaces both for its symbols.
   function overlayLive() {
-    quotes().forEach((q) => { if (liveTicks[q.symbol]) Object.assign(q, liveTicks[q.symbol]); });
+    quotes().forEach((q) => {
+      const r = relayQuotes[q.symbol];
+      if (r && !(Date.parse(r.time) < Date.parse(q.time))) {
+        if (r.price !== q.price || r.time !== q.time) dirty.add(q.symbol);
+        Object.assign(q, { price: r.price, prev: r.prev, change: r.change, pct: r.pct, time: r.time });
+      }
+      if (liveTicks[q.symbol]) Object.assign(q, liveTicks[q.symbol]);
+    });
   }
 
   function onTicker(m) {
@@ -209,21 +228,22 @@
       time: m.time || new Date().toISOString(), link: spec.link, live: true
     };
     overlayLive();
-    liveDirty = true;
+    dirty.add(spec.symbol);
   }
 
-  // Repaint live ticks at most once a second, flashing the value when it moves.
+  // Repaint changed ticks at most once a second, flashing the value when it moves.
   function paintLive() {
-    if (!liveDirty) return;
-    liveDirty = false;
-    Object.keys(liveTicks).forEach((sym) => {
+    if (!dirty.size) return;
+    const syms = Array.from(dirty);
+    dirty.clear();
+    syms.forEach((sym) => {
       const q = quotes().find((x) => x.symbol === sym);
       if (!q) return;
       const p = quoteParts(q);
       const moved = painted[sym] == null ? '' : q.price > painted[sym] ? 'flash-up' : q.price < painted[sym] ? 'flash-down' : '';
       painted[sym] = q.price;
       $$('.tick[data-q="' + CSS.escape(sym) + '"]').forEach((el) => {
-        if (!el.classList.contains('is-live')) {
+        if (q.live && !el.classList.contains('is-live')) {
           el.classList.add('is-live');
           el.insertAdjacentHTML('afterbegin', '<span class="live-dot" aria-hidden="true"></span>');
           el.href = q.link;
@@ -240,6 +260,34 @@
         }
       });
     });
+    if (syms.includes('SYK') && redrawCharts) redrawCharts();
+    syncStale();
+  }
+
+  function pollRelay() {
+    clearTimeout(relayTimer);
+    if (!RELAY_URL || document.hidden) return;
+    fetch(RELAY_URL, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((d) => {
+        if (!d || !Array.isArray(d.items)) return;
+        d.items.forEach((q) => { if (q && q.symbol && Number(q.price) > 0 && q.time) relayQuotes[q.symbol] = q; });
+        relayOk = true;
+        if (!quotes().length) {
+          // The scheduled feed has not arrived (or failed): build the ribbons from the relay.
+          feed = Object.assign(feed || {}, { quotes: { source: d.source || 'Yahoo Finance', items: d.items.map((q) => Object.assign({}, q)) } });
+          overlayLive();
+          renderQuotes();
+          if (redrawCharts) redrawCharts();
+          connectLive();
+        } else {
+          overlayLive();
+        }
+      })
+      .catch(() => { relayOk = false; })
+      .finally(() => {
+        relayTimer = setTimeout(pollRelay, $('#session').dataset.state === 'open' ? 20 * 1000 : 120 * 1000);
+      });
   }
 
   function connectLive() {
@@ -268,9 +316,11 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimeout(wsTimer);
+      clearTimeout(relayTimer);
       if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); }
     } else {
       connectLive();
+      pollRelay();
     }
   });
 
@@ -837,6 +887,7 @@
   setInterval(() => { if (quotes().length) syncStale(); }, 60 * 1000);
   loadFeed();
   setInterval(() => { if (!document.hidden) loadFeed(); }, 5 * 60 * 1000);
+  pollRelay();
   if (byId[fromHash]) {
     requestAnimationFrame(() => $('#research').scrollIntoView({ block: 'start' }));
   }

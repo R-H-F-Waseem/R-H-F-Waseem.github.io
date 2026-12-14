@@ -42,4 +42,12 @@ Quotes are delayed, except Bitcoin, which streams live from Coinbase's public ti
 
 Each ribbon has three rows. The quote rows hold markets, stocks, and figures from the reports; the news rows share the headlines between them. Every row scrolls at its own speed from a random starting point, so the rows never line up. A row with too little to fill the screen repeats its items in a shuffled order until the next feed arrives. With reduced motion turned on, the rows stop and scroll by hand.
 
+### Quote relay (optional)
+
+`relay/quote-relay.js` is a Cloudflare Worker that serves the same quotes as the feed, refreshed on demand. It reads the symbol list from `feed/sources.json`, asks Yahoo Finance at most once every 15 seconds however many people have the page open, and answers only requests from this site (and from `localhost`, for testing). It needs no keys or settings.
+
+To deploy it: in the Cloudflare dashboard, go to Workers & Pages, create a Worker, open Edit code, replace the starter code with the contents of `relay/quote-relay.js`, and deploy. Then set `RELAY_URL` near the top of `assets/app.js` to the Worker's address followed by `/quotes`.
+
+While the relay answers, the page asks it for quotes every 20 seconds during market hours (every 2 minutes otherwise) and labels the quotes Near live. If it stops answering, the page goes back to the scheduled feed without any visible error. Leave `RELAY_URL` empty to turn it off.
+
 The NYSE session pill is computed from the visitor's clock and a holiday list that runs through 2027 (`HOLIDAYS` in `assets/app.js`).
