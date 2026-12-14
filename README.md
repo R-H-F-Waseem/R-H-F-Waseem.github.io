@@ -53,7 +53,7 @@ However many people have the page open, the upstream sites see one round of requ
 
 The page asks for quotes every 20 seconds during market hours (every 2 minutes otherwise) and for headlines every 3 minutes, and labels the quotes Near live while the relay answers. The news rows are rebuilt only when the headlines change. Whichever is newer, the relay or the scheduled feed, wins; if the relay stops answering, the page uses the scheduled feed without any visible error.
 
-To deploy a change to the Worker: in the Cloudflare dashboard, open Workers & Pages, choose the Worker, open Edit code, replace the code with the contents of `relay/quote-relay.js`, and deploy. Its address is `RELAY` near the top of `assets/app.js`; leave that empty to turn the relay off.
+Changes to `relay/` deploy themselves: when they reach `main`, `.github/workflows/relay.yml` publishes the Worker with Wrangler (settings in `relay/wrangler.toml`) and then checks that `/quotes` and `/news` answer. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. To redeploy without a change, run the workflow by hand from the Actions tab. The Worker's address is `RELAY` near the top of `assets/app.js`; leave that empty to turn the relay off.
 
 GitHub runs scheduled workflows late or not at all when it is busy, so the scheduled feed is the fallback, not the main source.
 

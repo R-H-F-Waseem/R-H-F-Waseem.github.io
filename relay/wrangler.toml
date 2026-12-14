@@ -1,0 +1,5 @@
+# Cloudflare settings for the relay Worker, used by .github/workflows/relay.yml.
+name = "quote-relay"
+main = "quote-relay.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
