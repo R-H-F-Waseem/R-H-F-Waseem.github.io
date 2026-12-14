@@ -13,7 +13,7 @@
   const state = { filter: 'all', id: 'syk-dcf', tab: 0 };
 
   // ───────────────────────── Live feed ─────────────────────────
-  // feed.json is built on a schedule by .github/workflows/feed.yml and published
+  // feed.json is built on a schedule by .github/workflows/feed.yml (feed/build_feed.py) and published
   // to the feed-data branch. Quotes are delayed; headlines link to their publishers.
   const FEED_URL = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/feed-data/feed.json';
   let feed = null;
@@ -208,7 +208,7 @@
     const p = byId[state.id];
     const c = previewContent[p.id];
     const foot = p.file
-      ? `<span class="d-file">${esc(p.file)} · ${esc(p.size)}</span>
+      ? `<span class="d-file">${esc(p.file.split('/').pop())} · ${esc(p.size)}</span>
          <a class="btn btn-accent btn-sm" href="${esc(p.file)}" download>Download file</a>`
       : `<span class="d-file">No file attached</span>`;
     $('#detail').innerHTML = `

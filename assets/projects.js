@@ -31,7 +31,7 @@ const projects = [
       { num: '5 peers', label: 'Comparable Companies' }
     ],
     previewType: 'excel',
-    file: 'H_Waseem_SYK_DCF_Full.xlsx'
+    file: 'downloads/Stryker_DCF_Model_HWaseem.xlsx'
   },
   {
     id: 'syk-swot',
@@ -63,7 +63,7 @@ const projects = [
       { num: '8.76%', label: 'WACC' }
     ],
     previewType: 'word',
-    file: 'Stryker_SWOT_Report_HWaseem.docx'
+    file: 'downloads/Stryker_MA_White_Paper_HWaseem.docx'
   },
   {
     id: 'portfolio-report',
@@ -95,7 +95,7 @@ const projects = [
       { num: '4 yrs', label: 'Options Trading Experience' }
     ],
     previewType: 'word',
-    file: 'Portfolio_Report_HWaseem.docx'
+    file: 'downloads/Portfolio_Trading_Report_HWaseem.docx'
   },
   {
     id: 'findex-plan',
@@ -127,7 +127,7 @@ const projects = [
       { num: 'Year 3', label: 'Profitability Target' }
     ],
     previewType: 'word',
-    file: 'FA_MarketingPlan_BUS243_Final_Fixed.docx'
+    file: 'downloads/FINDEX_Marketing_Plan.docx'
   },
   {
     id: 'findex-deck',
@@ -159,7 +159,7 @@ const projects = [
       { num: 'Year 2', label: 'Enterprise Launch' }
     ],
     previewType: 'slides',
-    file: 'BUS243_HW_HS.pptx'
+    file: 'downloads/FINDEX_Pitch_Deck.pptx'
   },
   {
     id: 'econometrics',
@@ -191,7 +191,7 @@ const projects = [
       { num: '195', label: 'Countries in Panel (PS8)' }
     ],
     previewType: 'notebooks',
-    file: 'HW_Econometrics_Notebooks.zip'
+    file: 'downloads/Econometrics_Notebooks_HWaseem.zip'
   }
 ];
 

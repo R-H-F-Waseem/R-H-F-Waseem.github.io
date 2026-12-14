@@ -1,7 +1,7 @@
 name: Build market feed
 
 # Fetches delayed quotes and news headlines and publishes feed.json to the
-# feed-data branch, which the site reads. Sources are listed in feeds.json.
+# feed-data branch, which the site reads. Sources are listed in feed/sources.json.
 on:
   schedule:
     - cron: '7,22,37,52 13-21 * * 1-5'   # every 15 minutes around US market hours
@@ -9,8 +9,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'scripts/build_feed.py'
-      - 'feeds.json'
+      - 'feed/**'
       - '.github/workflows/feed.yml'
 
 permissions:
@@ -37,7 +36,7 @@ jobs:
           fi
 
       - name: Build feed.json
-        run: python3 scripts/build_feed.py --config feeds.json --previous out/previous.json --out out/feed.json
+        run: python3 feed/build_feed.py --config feed/sources.json --previous out/previous.json --out out/feed.json
 
       - name: Publish to the feed-data branch
         env:

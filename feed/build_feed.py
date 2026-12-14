@@ -2,7 +2,7 @@
 """Build feed.json for the site: delayed quotes and news headlines.
 
 Runs in GitHub Actions (see .github/workflows/feed.yml). Standard library only.
-Sources are listed in feeds.json. A source that fails keeps its items from the
+Sources are listed in feed/sources.json. A source that fails keeps its items from the
 previous snapshot, so one bad feed never empties the page.
 """
 import argparse
@@ -174,7 +174,7 @@ def build_quotes(config, previous):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="feeds.json")
+    ap.add_argument("--config", default="feed/sources.json")
     ap.add_argument("--previous")
     ap.add_argument("--out", default="feed.json")
     args = ap.parse_args()
