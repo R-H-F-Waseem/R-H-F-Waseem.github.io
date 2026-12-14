@@ -3,3 +3,7 @@ name = "quote-relay"
 main = "quote-relay.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+
+# Asks GitHub to rebuild the feed; quote-relay.js decides which of these runs go ahead.
+[triggers]
+crons = ["*/15 * * * *"]
