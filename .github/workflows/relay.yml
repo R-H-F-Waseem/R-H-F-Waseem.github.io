@@ -1,0 +1,60 @@
+name: Deploy relay
+
+# Deploys relay/quote-relay.js to Cloudflare when a change to relay/ reaches main, then checks
+# that both addresses answer. Needs the repository secrets CLOUDFLARE_API_TOKEN (an
+# "Edit Cloudflare Workers" token) and CLOUDFLARE_ACCOUNT_ID.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'relay/**'
+      - '.github/workflows/relay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Cloudflare secrets are set
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::Repository secret CLOUDFLARE_API_TOKEN is missing."; exit 1; }
+          [ -n "$ACCOUNT" ] || { echo "::error::Repository secret CLOUDFLARE_ACCOUNT_ID is missing."; exit 1; }
+
+      - name: Deploy the Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: relay
+          wranglerVersion: '4'
+          command: deploy
+
+      - name: Check that /quotes and /news answer
+        run: |
+          base=https://quote-relay.rhf-h-waseem.workers.dev
+          sleep 10
+          for path in quotes news; do
+            ok=""
+            for try in 1 2 3; do
+              body=$(curl -sS --max-time 30 -H "Origin: https://r-h-f-waseem.github.io" "$base/$path" || true)
+              ok=$(printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("%s/%s" % (d["ok"], d["total"]) if d.get("ok") else "")' 2>/dev/null || true)
+              [ -n "$ok" ] && break
+              sleep 10
+            done
+            [ -n "$ok" ] || { echo "::error::/$path did not answer: ${body:0:300}"; exit 1; }
+            echo "/$path ok $ok"
+            if [ "$path" = news ]; then printf '%s' "$body" | python3 -c 'import json,sys; [print("  ",k,"-",v) for k,v in json.load(sys.stdin)["status"].items()]'; fi
+          done

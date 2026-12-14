@@ -18,13 +18,21 @@
   const FEED_URL = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/feed-data/feed.json';
   // Near-live quotes from the Cloudflare relay in relay/quote-relay.js. Empty means the
   // scheduled feed alone is used.
-  const RELAY_URL = 'https://quote-relay.rhf-h-waseem.workers.dev/quotes';
+  // Cloudflare Worker (relay/quote-relay.js) with /quotes and /news. Leave empty to use the feed alone.
+  const RELAY = 'https://quote-relay.rhf-h-waseem.workers.dev';
   let feed = null;
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
   const fmtNum = (v, d) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const quotes = () => (feed && feed.quotes && Array.isArray(feed.quotes.items) ? feed.quotes.items : []);
-  const news = () => (feed && Array.isArray(feed.news) ? feed.news : []);
+  // Headlines come from whichever is newer: the relay or the scheduled feed.
+  let relayNews = null;
+  const newsSrc = () => {
+    const f = feed && Array.isArray(feed.news) && feed.news.length ? { items: feed.news, generated: feed.generated } : null;
+    if (relayNews && (!f || relayNews.generated >= f.generated)) return relayNews;
+    return f;
+  };
+  const news = () => (newsSrc() ? newsSrc().items : []);
   const quoteFor = (sym) => quotes().find((q) => q.symbol === sym);
 
   function quoteParts(q) {
@@ -180,12 +188,12 @@
     const age = Math.round((Date.now() - Date.parse(latest)) / 60000);
     const open = $('#session').dataset.state === 'open';
     const stale = open && age > STALE_MIN;
-    const near = open && relayOk && age <= 5;
+    const near = relayFresh();
     const head = stale ? 'Stale' : near ? 'Near live' : 'Delayed';
     const why = stale
       ? 'The quote feed has not refreshed for ' + age + ' minutes. These prices are out of date.'
       : near
-        ? 'Quotes from ' + feed.quotes.source + ', refreshed every 20 seconds; some exchanges delay their data. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.'
+        ? 'Quotes from ' + feed.quotes.source + (open ? ', refreshed every 20 seconds; futures and some indexes are delayed 10 to 15 minutes by the exchange.' : '. The market is closed, so stocks show their last price.') + ' Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.'
         : 'Quotes from ' + feed.quotes.source + ', delayed and refreshed on a schedule. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.';
     ['quoteTag', 'miniTag'].forEach((id) => setTag(id, head, stamp(latest), why));
     ['#quoteRibbon', '#miniRibbon'].forEach((sel) => $(sel).classList.toggle('is-stale', stale));
@@ -204,6 +212,8 @@
   let wsRetry = 0;
   let wsTimer = 0;
   let relayOk = false;
+  let relayAt = 0;
+  const relayFresh = () => relayOk && Date.now() - relayAt < 5 * 60 * 1000;
   let relayTimer = 0;
 
   // Newer relay quotes replace scheduled ones; Coinbase replaces both for its symbols.
@@ -266,13 +276,14 @@
 
   function pollRelay() {
     clearTimeout(relayTimer);
-    if (!RELAY_URL || document.hidden) return;
-    fetch(RELAY_URL, { cache: 'no-store' })
+    if (!RELAY || document.hidden) return;
+    fetch(RELAY + '/quotes', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((d) => {
         if (!d || !Array.isArray(d.items)) return;
         d.items.forEach((q) => { if (q && q.symbol && Number(q.price) > 0 && q.time) relayQuotes[q.symbol] = q; });
         relayOk = true;
+        relayAt = Date.now();
         if (!quotes().length) {
           // The scheduled feed has not arrived (or failed): build the ribbons from the relay.
           feed = Object.assign(feed || {}, { quotes: { source: d.source || 'Yahoo Finance', items: d.items.map((q) => Object.assign({}, q)) } });
@@ -288,6 +299,25 @@
       .finally(() => {
         relayTimer = setTimeout(pollRelay, $('#session').dataset.state === 'open' ? 20 * 1000 : 120 * 1000);
       });
+  }
+
+  // Headlines from the relay, every 3 minutes while the page is visible. The rows are rebuilt only
+  // when the set of headlines changes.
+  let newsTimer = 0;
+  let newsKey = '';
+  function pollNews() {
+    clearTimeout(newsTimer);
+    if (!RELAY || document.hidden) return;
+    fetch(RELAY + '/news', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((d) => {
+        if (!d || !Array.isArray(d.items) || !d.items.length || !d.generated) return;
+        relayNews = { items: d.items, generated: d.generated };
+        const key = news().map((n) => n.link).join('|');
+        if (key !== newsKey) { newsKey = key; renderNews(); }
+      })
+      .catch(() => { /* the scheduled feed's headlines stay up */ })
+      .finally(() => { newsTimer = setTimeout(pollNews, 3 * 60 * 1000); });
   }
 
   function connectLive() {
@@ -317,10 +347,12 @@
     if (document.hidden) {
       clearTimeout(wsTimer);
       clearTimeout(relayTimer);
+      clearTimeout(newsTimer);
       if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); }
     } else {
       connectLive();
       pollRelay();
+      pollNews();
     }
   });
 
@@ -329,7 +361,7 @@
     let rows;
     if (list.length) {
       rows = deal(list.map((n) => `<a class="tick news" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span><span class="news-hl">${esc(n.title)}</span><span class="news-age">${esc(ago(n.time))}</span></a>`));
-      setTag('newsTag', 'Newswire', stamp(feed.generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
+      setTag('newsTag', 'Newswire', stamp(newsSrc().generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
     } else {
       rows = deal(WIRE.map((w) => `<button type="button" class="tick news" data-open="${esc(w.id)}" data-tab="${w.tab}"><span class="news-src">${esc(w.sym || byId[w.id].sym)}</span><span class="news-hl">${esc(w.hl)}</span><span class="news-age">${esc(w.when)}</span></button>`));
       setTag('newsTag', 'Desk notes', 'My own headlines', 'The news feed is not available right now. These are my own headlines about the work below.');
@@ -359,7 +391,8 @@
         feed = d;
         overlayLive();
         renderQuotes();
-        renderNews();
+        const key = news().map((n) => n.link).join('|');
+        if (key !== newsKey) { newsKey = key; renderNews(); }
         if (redrawCharts) redrawCharts();
         connectLive();
       })
@@ -888,6 +921,7 @@
   loadFeed();
   setInterval(() => { if (!document.hidden) loadFeed(); }, 5 * 60 * 1000);
   pollRelay();
+  pollNews();
   if (byId[fromHash]) {
     requestAnimationFrame(() => $('#research').scrollIntoView({ block: 'start' }));
   }

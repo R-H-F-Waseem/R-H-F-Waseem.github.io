@@ -42,12 +42,19 @@ Quotes are delayed, except Bitcoin, which streams live from Coinbase's public ti
 
 Each ribbon has three rows. The quote rows hold markets, stocks, and figures from the reports; the news rows share the headlines between them. Every row scrolls at its own speed from a random starting point, so the rows never line up. A row with too little to fill the screen repeats its items in a shuffled order until the next feed arrives. With reduced motion turned on, the rows stop and scroll by hand.
 
-### Quote relay (optional)
+### Relay (Cloudflare Worker)
 
-`relay/quote-relay.js` is a Cloudflare Worker that serves the same quotes as the feed, refreshed on demand. It reads the symbol list from `feed/sources.json`, asks Yahoo Finance at most once every 15 seconds however many people have the page open, and answers only requests from this site (and from `localhost`, for testing). It needs no keys or settings.
+`relay/quote-relay.js` is a Cloudflare Worker with two addresses:
 
-To deploy it: in the Cloudflare dashboard, go to Workers & Pages, create a Worker, open Edit code, replace the starter code with the contents of `relay/quote-relay.js`, and deploy. Then set `RELAY_URL` near the top of `assets/app.js` to the Worker's address followed by `/quotes`.
+- `/quotes`: the quotes listed in `feed/sources.json`, fetched from Yahoo Finance at most once every 15 seconds.
+- `/news`: the headlines from the same news sources, fetched at most once every 5 minutes. A source that fails keeps its last good headlines.
 
-While the relay answers, the page asks it for quotes every 20 seconds during market hours (every 2 minutes otherwise) and labels the quotes Near live. If it stops answering, the page goes back to the scheduled feed without any visible error. Leave `RELAY_URL` empty to turn it off.
+However many people have the page open, the upstream sites see one round of requests per period. The Worker reads its source list from `feed/sources.json`, so editing that file changes both the relay and the scheduled feed. It answers only requests from this site (and from `localhost`, for testing), and needs no keys or settings.
+
+The page asks for quotes every 20 seconds during market hours (every 2 minutes otherwise) and for headlines every 3 minutes, and labels the quotes Near live while the relay answers. The news rows are rebuilt only when the headlines change. Whichever is newer, the relay or the scheduled feed, wins; if the relay stops answering, the page uses the scheduled feed without any visible error.
+
+Changes to `relay/` deploy themselves: when they reach `main`, `.github/workflows/relay.yml` publishes the Worker with Wrangler (settings in `relay/wrangler.toml`) and then checks that `/quotes` and `/news` answer. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. To redeploy without a change, run the workflow by hand from the Actions tab. The Worker's address is `RELAY` near the top of `assets/app.js`; leave that empty to turn the relay off.
+
+GitHub runs scheduled workflows late or not at all when it is busy, so the scheduled feed is the fallback, not the main source.
 
 The NYSE session pill is computed from the visitor's clock and a holiday list that runs through 2027 (`HOLIDAYS` in `assets/app.js`).
