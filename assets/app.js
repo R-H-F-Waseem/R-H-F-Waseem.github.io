@@ -25,12 +25,21 @@
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
   const fmtNum = (v, d) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const quotes = () => (feed && feed.quotes && Array.isArray(feed.quotes.items) ? feed.quotes.items : []);
-  // Headlines come from whichever is newer: the relay or the scheduled feed.
+  // Headlines come from whichever is newer: the relay or the scheduled feed. A few publishers
+  // refuse the relay (BLS, for one); their headlines are filled in from the scheduled feed.
   let relayNews = null;
+  const WEEK_MS = 7 * 24 * 3600 * 1000;
   const newsSrc = () => {
     const f = feed && Array.isArray(feed.news) && feed.news.length ? { items: feed.news, generated: feed.generated } : null;
-    if (relayNews && (!f || relayNews.generated >= f.generated)) return relayNews;
-    return f;
+    if (!relayNews || (f && relayNews.generated < f.generated)) return f;
+    if (!f || !relayNews.missing.length) return relayNews;
+    const seen = new Set();
+    relayNews.items.forEach((n) => { seen.add(n.link); seen.add(n.title.toLowerCase()); });
+    const fill = f.items.filter((n) => relayNews.missing.includes(n.source) && Date.now() - Date.parse(n.time) < WEEK_MS &&
+      !seen.has(n.link) && !seen.has(String(n.title).toLowerCase()));
+    if (!fill.length) return relayNews;
+    const items = relayNews.items.concat(fill).sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+    return { items, generated: relayNews.generated };
   };
   const news = () => (newsSrc() ? newsSrc().items : []);
   const quoteFor = (sym) => quotes().find((q) => q.symbol === sym);
@@ -312,9 +321,11 @@
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((d) => {
         if (!d || !Array.isArray(d.items) || !d.items.length || !d.generated) return;
-        relayNews = { items: d.items, generated: d.generated };
+        // Sources the relay could not reach (its status says "error: ...").
+        const missing = Object.keys(d.status || {}).filter((k) => /^error/.test(d.status[k]));
+        relayNews = { items: d.items, generated: d.generated, missing };
         const key = news().map((n) => n.link).join('|');
-        if (key !== newsKey) { newsKey = key; renderNews(); }
+        if (key !== newsKey) { newsKey = key; renderNews(); } else syncNewsTag();
       })
       .catch(() => { /* the scheduled feed's headlines stay up */ })
       .finally(() => { newsTimer = setTimeout(pollNews, 3 * 60 * 1000); });
@@ -361,12 +372,19 @@
     let rows;
     if (list.length) {
       rows = deal(list.map((n) => `<a class="tick news" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span><span class="news-hl">${esc(n.title)}</span><span class="news-age">${esc(ago(n.time))}</span></a>`));
-      setTag('newsTag', 'Newswire', stamp(newsSrc().generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
+      syncNewsTag();
     } else {
       rows = deal(WIRE.map((w) => `<button type="button" class="tick news" data-open="${esc(w.id)}" data-tab="${w.tab}"><span class="news-src">${esc(w.sym || byId[w.id].sym)}</span><span class="news-hl">${esc(w.hl)}</span><span class="news-age">${esc(w.when)}</span></button>`));
       setTag('newsTag', 'Desk notes', 'My own headlines', 'The news feed is not available right now. These are my own headlines about the work below.');
     }
     fillRibbon('newsRibbon', rows, [58, 47, 66]);
+  }
+
+  // The tag's time follows the newest source even when the headlines themselves are unchanged.
+  function syncNewsTag() {
+    const list = news();
+    if (!list.length) return;
+    setTag('newsTag', 'Newswire', stamp(newsSrc().generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
   }
 
   function renderNotes() {
@@ -392,7 +410,7 @@
         overlayLive();
         renderQuotes();
         const key = news().map((n) => n.link).join('|');
-        if (key !== newsKey) { newsKey = key; renderNews(); }
+        if (key !== newsKey) { newsKey = key; renderNews(); } else syncNewsTag();
         if (redrawCharts) redrawCharts();
         connectLive();
       })
