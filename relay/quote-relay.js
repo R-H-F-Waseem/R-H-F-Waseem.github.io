@@ -1,37 +1,46 @@
-// Quote relay for the Research Desk site — a Cloudflare Worker.
+// Quote and news relay for the Research Desk site — a Cloudflare Worker.
 //
-// GET /quotes returns Yahoo Finance quotes for the symbols listed under "quotes" in
-// feed/sources.json, in the same shape as feed.json's quotes. Results are kept for
-// 15 seconds, so Yahoo sees a handful of requests a minute however many people visit.
-// Browsers may read it only from the site itself (CORS).
+// GET /quotes  Yahoo Finance quotes for the symbols under "quotes" in feed/sources.json, in the
+//              same shape as feed.json's quotes. Kept for 15 seconds.
+// GET /news    Headlines from the feeds under "news" in feed/sources.json, in the same shape as
+//              feed.json's news. Kept for 5 minutes.
 //
-// Deploy: Cloudflare dashboard → Workers → Create Worker → paste this file → Deploy.
+// However many people visit, the upstream sites see one round of requests per period. A source
+// that fails keeps its last good items. Browsers may read the relay only from the site (CORS).
+//
+// Deploy: Cloudflare dashboard → Workers & Pages → the Worker → Edit code → paste this file → Deploy.
 
 const SOURCES = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/main/feed/sources.json';
 const SITE = 'https://r-h-f-waseem.github.io';
-const TTL_MS = 15 * 1000;          // how long one round of quotes is reused
-const LIST_TTL_MS = 60 * 60 * 1000; // how long the symbol list is reused
 const UA = 'Mozilla/5.0 (compatible; site-quote-relay/1.0)';
+const CONFIG_TTL_MS = 60 * 60 * 1000; // how long the source list is reused
+const QUOTES_TTL_MS = 15 * 1000;
+const NEWS_TTL_MS = 5 * 60 * 1000;
+const FEED_TIMEOUT_MS = 8000;
+const FEED_MAX_BYTES = 400000;        // the newest items sit at the top of a feed
+const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+const MAX_NEWS = 48;
+const TITLE_LIMIT = 170;
 
-let list = null;
-let listAt = 0;
-let snap = null;
-let snapAt = 0;
-let pending = null;
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-async function symbols() {
-  if (list && Date.now() - listAt < LIST_TTL_MS) return list;
+// ───────────── Source list ─────────────
+let config = null;
+let configAt = 0;
+async function sources() {
+  if (config && Date.now() - configAt < CONFIG_TTL_MS) return config;
   try {
     const r = await fetch(SOURCES, { headers: { 'User-Agent': UA } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const cfg = await r.json();
-    if (Array.isArray(cfg.quotes) && cfg.quotes.length) { list = cfg.quotes; listAt = Date.now(); }
+    if (cfg && (Array.isArray(cfg.quotes) || Array.isArray(cfg.news))) { config = cfg; configAt = Date.now(); }
   } catch (e) {
-    if (!list) throw e;  // keep the last good list if GitHub is unreachable
+    if (!config) throw e; // keep the last good list if GitHub is unreachable
   }
-  return list;
+  return config;
 }
 
+// ───────────── Quotes ─────────────
 // Mirrors yahoo_quote() in feed/build_feed.py, so the site sees the same fields either way.
 async function quote(entry) {
   const sym = entry.symbol;
@@ -51,25 +60,163 @@ async function quote(entry) {
     prev: r4(prev),
     change: r4(price - prev),
     pct: Math.round((price / prev - 1) * 1e4) / 100,
-    time: new Date(Number(meta.regularMarketTime) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    time: iso(Number(meta.regularMarketTime) * 1000),
     link: 'https://finance.yahoo.com/quote/' + encodeURIComponent(sym)
   };
 }
 
-async function build() {
-  const entries = await symbols();
+async function buildQuotes(last) {
+  const entries = (await sources()).quotes || [];
   const results = await Promise.allSettled(entries.map(quote));
   const old = {};
-  (snap ? snap.items : []).forEach((q) => { old[q.label] = q; });
+  (last ? last.items : []).forEach((q) => { old[q.label] = q; });
   const items = [];
   let ok = 0;
   results.forEach((res, i) => {
+    const key = entries[i].label || entries[i].symbol;
     if (res.status === 'fulfilled') { items.push(res.value); ok++; }
-    else if (old[entries[i].label || entries[i].symbol]) items.push(old[entries[i].label || entries[i].symbol]);
+    else if (old[key]) items.push(old[key]);
   });
   if (!ok) throw new Error('no quotes');
-  return { generated: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), source: 'Yahoo Finance', ok, total: entries.length, items };
+  return { generated: iso(Date.now()), source: 'Yahoo Finance', ok, total: entries.length, items };
 }
+
+// ───────────── News ─────────────
+// Mirrors parse_feed() in feed/build_feed.py with a small tag scanner (Workers have no XML parser).
+const ENTITIES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', bull: '•', middot: '·',
+  copy: '©', reg: '®', trade: '™', euro: '€', pound: '£', yen: '¥', cent: '¢', deg: '°', times: '×'
+};
+function unescape(s) {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === '#') {
+      const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+    }
+    const v = ENTITIES[e.toLowerCase()];
+    return v === undefined ? m : v;
+  });
+}
+// XML text: CDATA is literal, anything else is entity-escaped once.
+const xmlText = (s) => s.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((p) => (p.startsWith('<![CDATA[') ? p.slice(9, -3) : unescape(p))).join('');
+
+// The first child element with one of these names (namespace prefix ignored) that has text.
+function child(block, names) {
+  const re = new RegExp('<(?:[\\w.-]+:)?(' + names + ')\\b[^>]*?(?:/>|>([\\s\\S]*?)</(?:[\\w.-]+:)?\\1\\s*>)', 'gi');
+  let m;
+  while ((m = re.exec(block))) {
+    const text = m[2] ? xmlText(m[2]).trim() : '';
+    if (text) return text;
+  }
+  return '';
+}
+
+function cleanTitle(text) {
+  let t = unescape(text.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+  if (t.length > TITLE_LIMIT) t = t.slice(0, TITLE_LIMIT - 1).replace(/\s+\S*$/, '') + '…';
+  return t;
+}
+
+function entryLink(block) {
+  const tags = block.match(/<(?:[\w.-]+:)?link\b[^>]*>/gi) || [];
+  for (const tag of tags) { // Atom: <link rel="alternate" href="..."/>
+    const href = /\bhref\s*=\s*("([^"]*)"|'([^']*)')/i.exec(tag);
+    const rel = /\brel\s*=\s*("([^"]*)"|'([^']*)')/i.exec(tag);
+    if (href && (!rel || (rel[2] || rel[3]) === 'alternate')) return unescape(href[2] || href[3] || '').trim();
+  }
+  return child(block, 'link'); // RSS: <link>...</link>
+}
+
+function parseFeed(xml, source, limit, now, skip) {
+  const skipRe = skip ? new RegExp(skip, 'i') : null;
+  const items = [];
+  const re = /<(?:[\w.-]+:)?(item|entry)\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?\1\s*>/gi;
+  let m;
+  let scanned = 0;
+  while ((m = re.exec(xml)) && scanned++ < 80) {
+    const block = m[2];
+    const title = cleanTitle(child(block, 'title'));
+    const link = entryLink(block);
+    const when = Date.parse(child(block, 'pubDate|published|updated|date'));
+    if (!title || isNaN(when) || !/^https?:\/\//i.test(link)) continue;
+    if (skipRe && skipRe.test(title)) continue;
+    if (when > now + 3600 * 1000 || now - when > MAX_AGE_MS) continue;
+    items.push({ source, title, link, time: iso(when) });
+  }
+  items.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+  return items.slice(0, limit);
+}
+
+async function fetchFeed(url) {
+  const r = await fetch(url, {
+    headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/atom+xml, application/xml, */*' },
+    signal: AbortSignal.timeout(FEED_TIMEOUT_MS)
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  // Read at most FEED_MAX_BYTES, then stop downloading.
+  const reader = r.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (size < FEED_MAX_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.length;
+  }
+  reader.cancel().catch(() => {});
+  const buf = new Uint8Array(Math.min(size, FEED_MAX_BYTES));
+  let at = 0;
+  for (const c of chunks) {
+    const part = c.subarray(0, buf.length - at);
+    buf.set(part, at);
+    at += part.length;
+    if (at >= buf.length) break;
+  }
+  return new TextDecoder().decode(buf);
+}
+
+async function buildNews(last) {
+  const feeds = (await sources()).news || [];
+  const now = Date.now();
+  const old = {};
+  (last ? last.items : []).forEach((n) => { (old[n.source] = old[n.source] || []).push(n); });
+  const results = await Promise.allSettled(feeds.map(async (f) =>
+    parseFeed(await fetchFeed(f.url), f.name, Number(f.max) || 6, now, f.skip)));
+  const status = {};
+  let all = [];
+  let ok = 0;
+  results.forEach((res, i) => {
+    const f = feeds[i];
+    const limit = Number(f.max) || 6;
+    let items;
+    if (res.status === 'fulfilled') { items = res.value; ok++; status[f.name] = 'ok ' + items.length; }
+    else {
+      items = (old[f.name] || []).filter((n) => now - Date.parse(n.time) <= MAX_AGE_MS).slice(0, limit);
+      status[f.name] = 'error: ' + String((res.reason && res.reason.message) || res.reason).slice(0, 80) + ' (kept ' + items.length + ')';
+    }
+    all = all.concat(items);
+  });
+  if (!ok && !all.length) throw new Error('no news');
+  all.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+  const seen = new Set();
+  const items = [];
+  for (const n of all) {
+    const key = n.title.toLowerCase();
+    if (seen.has(key) || seen.has(n.link)) continue;
+    seen.add(key); seen.add(n.link);
+    items.push(n);
+    if (items.length >= MAX_NEWS) break;
+  }
+  return { generated: iso(now), ok, total: feeds.length, items, status };
+}
+
+// ───────────── Routing and caching ─────────────
+// One refresh at a time per route; everyone else waits for it rather than calling upstream again.
+const routes = {
+  '/quotes': { ttl: QUOTES_TTL_MS, maxAge: 10, build: buildQuotes, snap: null, at: 0, pending: null },
+  '/news': { ttl: NEWS_TTL_MS, maxAge: 60, build: buildNews, snap: null, at: 0, pending: null }
+};
 
 export default {
   async fetch(request) {
@@ -78,27 +225,27 @@ export default {
     const headers = {
       'Access-Control-Allow-Origin': allow,
       'Vary': 'Origin',
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, max-age=10'
+      'Content-Type': 'application/json; charset=utf-8'
     };
-    const path = new URL(request.url).pathname;
+    const route = routes[new URL(request.url).pathname];
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } });
     }
-    if (request.method !== 'GET' || path !== '/quotes') {
-      return new Response(JSON.stringify({ error: 'Not found. Try /quotes.' }), { status: 404, headers });
+    if (request.method !== 'GET' || !route) {
+      return new Response(JSON.stringify({ error: 'Not found. Try /quotes or /news.' }), { status: 404, headers });
     }
 
-    if (!snap || Date.now() - snapAt > TTL_MS) {
-      // One refresh at a time; everyone else waits for it rather than calling Yahoo again.
-      pending = pending || build().then((s) => { snap = s; snapAt = Date.now(); }).finally(() => { pending = null; });
+    if (!route.snap || Date.now() - route.at > route.ttl) {
+      route.pending = route.pending || route.build(route.snap)
+        .then((s) => { route.snap = s; route.at = Date.now(); })
+        .finally(() => { route.pending = null; });
       try {
-        await pending;
+        await route.pending;
       } catch (e) {
-        if (!snap) return new Response(JSON.stringify({ error: 'Quotes are unavailable right now.' }), { status: 502, headers });
+        if (!route.snap) return new Response(JSON.stringify({ error: 'Unavailable right now.' }), { status: 502, headers });
       }
     }
-    return new Response(JSON.stringify(snap), { headers });
+    return new Response(JSON.stringify(route.snap), { headers: { ...headers, 'Cache-Control': 'public, max-age=' + route.maxAge } });
   }
 };
