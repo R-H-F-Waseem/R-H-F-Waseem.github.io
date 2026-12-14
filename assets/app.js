@@ -71,7 +71,8 @@
     const seq = rotate(idx, Math.floor(Math.random() * items.length));
     set.innerHTML = seq.map((i) => items[i]).join('');
     track.appendChild(set);
-    if (still.matches) return;  // reduced motion: one plain row that scrolls by hand
+    // Reduced motion: one plain row that scrolls by hand. Hidden rows (zero width) wait for a resize.
+    if (still.matches || !track.parentElement.clientWidth) return;
     // Repeats come back in a new order, and never start with anything just shown.
     const k = Math.min(3, Math.floor(items.length / 3));
     const target = track.parentElement.clientWidth * 1.25 + 300;
@@ -147,19 +148,26 @@
   function renderQuotes() {
     const live = quotes();
     let rows;
+    let mini;
     if (live.length) {
       const src = feed.quotes.source;
       const markets = live.filter((q) => q.label === q.symbol).map((q) => quoteTick(q, src));
       const stocks = live.filter((q) => q.label !== q.symbol).map((q) => quoteTick(q, src));
       const desk = TAPE.map((t) => deskTick(t, true));
       rows = markets.length && stocks.length ? [markets, stocks, desk] : deal(live.map((q) => quoteTick(q, src)).concat(desk));
-      setTag('quoteTag', 'Delayed', stamp(live.map((q) => q.time).sort().pop()),
-        'Quotes from ' + src + ', delayed and refreshed on a schedule. Items marked Desk are figures from my own reports.');
+      const when = stamp(live.map((q) => q.time).sort().pop());
+      const why = 'Quotes from ' + src + ', delayed and refreshed on a schedule. Items marked Desk are figures from my own reports.';
+      setTag('quoteTag', 'Delayed', when, why);
+      setTag('miniTag', 'Delayed', when, why);
+      mini = live.map((q) => quoteTick(q, src)).concat(desk);
     } else {
       rows = deal(TAPE.map((t) => deskTick(t, false)));
       setTag('quoteTag', 'Desk', 'From my reports', 'Every figure here comes from the reports and models below.');
+      setTag('miniTag', 'Desk', 'From my reports', 'Every figure here comes from the reports and models below.');
+      mini = TAPE.map((t) => deskTick(t, false));
     }
     fillRibbon('quoteRibbon', rows, [34, 41, 29]);
+    fillRow($('#miniRibbon .rtrack'), mini, 45);
   }
 
   function renderNews() {
@@ -201,6 +209,15 @@
       })
       .catch(() => { /* the page works without the feed */ });
   }
+
+  // The one-line quotes slide in once the three-row ribbon has scrolled away.
+  const miniBar = $('#miniRibbon');
+  function syncMini() {
+    const gone = $('#quoteRibbon').getBoundingClientRect().bottom <= miniBar.offsetHeight;
+    miniBar.classList.toggle('on', gone);
+    miniBar.inert = !gone;
+  }
+  window.addEventListener('scroll', syncMini, { passive: true });
 
   // Refill the rows when the window gets wider than they were built for.
   let ribbonWidth = window.innerWidth;
@@ -704,6 +721,7 @@
   renderDetail();
   syncThemeButton();
   syncNav();
+  syncMini();
   tickClock();
   setInterval(tickClock, 1000);
   loadFeed();
