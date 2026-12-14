@@ -18,7 +18,7 @@
   const FEED_URL = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/feed-data/feed.json';
   // Near-live quotes from the Cloudflare relay in relay/quote-relay.js. Empty means the
   // scheduled feed alone is used.
-  const RELAY_URL = '';
+  const RELAY_URL = 'https://quote-relay.rhf-h-waseem.workers.dev/quotes';
   let feed = null;
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
