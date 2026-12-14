@@ -10,6 +10,7 @@ on:
     - cron: '11 * * * *'                 # hourly otherwise
   workflow_dispatch:
   push:
+    branches: [main]   # only reviewed code publishes the feed
     paths:
       - 'feed/**'
       - '.github/workflows/feed.yml'
