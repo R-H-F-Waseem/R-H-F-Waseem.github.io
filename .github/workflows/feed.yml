@@ -1,0 +1,53 @@
+name: Build market feed
+
+# Fetches delayed quotes and news headlines and publishes feed.json to the
+# feed-data branch, which the site reads. Sources are listed in feeds.json.
+on:
+  schedule:
+    - cron: '7,22,37,52 13-21 * * 1-5'   # every 15 minutes around US market hours
+    - cron: '11 * * * *'                 # hourly otherwise
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/build_feed.py'
+      - 'feeds.json'
+      - '.github/workflows/feed.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-feed
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load the previous snapshot
+        run: |
+          mkdir -p out
+          if git fetch --quiet --depth=1 origin feed-data 2>/dev/null; then
+            git show FETCH_HEAD:feed.json > out/previous.json || echo '{}' > out/previous.json
+          else
+            echo '{}' > out/previous.json
+          fi
+
+      - name: Build feed.json
+        run: python3 scripts/build_feed.py --config feeds.json --previous out/previous.json --out out/feed.json
+
+      - name: Publish to the feed-data branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -f out/previous.json
+          cd out
+          git init --quiet --initial-branch=feed-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feed.json
+          git commit --quiet -m "Update feed snapshot"
+          git push --quiet --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" feed-data
