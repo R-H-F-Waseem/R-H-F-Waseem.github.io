@@ -57,7 +57,7 @@ const projects = [
       'Concluding framework for patient capital deployment and timeline monitoring'
     ],
     keyStats: [
-      { num: '32%+', label: 'Personal Est. Overvaluation' },
+      { num: '34%', label: 'Personal Est. Overvaluation' },
       { num: '$282', label: 'Conservative 5-Yr Price Target' },
       { num: '~20%', label: 'Post-Earnings Drawdown' },
       { num: '8.76%', label: 'WACC' }
@@ -225,12 +225,12 @@ const previewContent = {
         type: 'data',
         headers: ['Scenario', 'EV ($M)', 'Net Debt ($M)', 'Equity Value ($M)', 'Implied Price', 'Market vs. Implied'],
         rows: [
-          ['Bloomberg Snapshot (2026)', '$146,697', '$9,193', '$134,437', '$355.77', '−13.8%'],
-          ['Personal Snapshot (2026)', '$91,461', '$9,193', '$82,268', '$212.85', '+44.1%'],
-          ['Personal Forward (2027)', '$94,205', '$5,875', '$85,012', '$228.54', '+34.2%'],
-          ['Advanced DCF (2026–2031)', '$118,366', '$9,193', '$109,173', '$282.47', '+8.6%'],
+          ['Bloomberg Snapshot (2026)', '$146,697', '$9,193', '$134,437', '$355.77', '−19.8%'],
+          ['Personal Snapshot (2026)', '$91,461', '$9,193', '$82,268', '$212.85', '+34.1%'],
+          ['Personal Forward (2027)', '$94,205', '$5,875', '$85,012', '$228.54', '+24.9%'],
+          ['Advanced DCF (2026–2031)', '$118,366', '$9,193', '$109,173', '$282.47', '+1.1%'],
         ],
-        notes: 'Market price at time of analysis: $285–307 per share. WACC: 8.76%. Terminal growth: 3.0%.'
+        notes: 'Market vs. Implied compares the $285.47 share price at the time of analysis (as in the white paper) with each implied price; positive means the market price is above the model value. WACC: 8.76%. Terminal growth: 3.0%.'
       }
     ]
   },
