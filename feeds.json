@@ -3,12 +3,8 @@
     {
       "name": "Yahoo Finance",
       "url": "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SYK,JNJ,ABT,BSX,EW,PYPL,UBER&region=US&lang=en-US",
-      "max": 10
-    },
-    {
-      "name": "Yahoo Finance",
-      "url": "https://finance.yahoo.com/rss/topstories",
-      "max": 8
+      "max": 10,
+      "skip": "^Got \\$|^\\d+ (Stocks?|Reasons|Things|Unstoppable|Top)|to Buy (Now|Today|Hand Over Fist)|Millionaire|Market Forecast to|Could Pay You"
     },
     {
       "name": "Nasdaq",
