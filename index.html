@@ -29,13 +29,15 @@
 
 <a class="skip" href="#desk">Skip to content</a>
 
-<!-- TAPE: delayed market quotes, then figures from the published work -->
-<div class="tape" id="tape">
-  <span class="tape-tag" id="tapeTag" title="Every figure on this tape comes from the reports and models below.">From my reports</span>
-  <div class="tape-view">
-    <div class="tape-track" id="tapeTrack"></div>
+<!-- QUOTE RIBBON: markets, stocks, and figures from the published work -->
+<section class="ribbon ribbon-quotes" id="quoteRibbon" aria-label="Market quotes and desk figures">
+  <div class="ribbon-tag" id="quoteTag" title="Every figure here comes from the reports and models below."><b>Desk</b><span>From my reports</span></div>
+  <div class="ribbon-rows">
+    <div class="rrow"><div class="rtrack"></div></div>
+    <div class="rrow"><div class="rtrack"></div></div>
+    <div class="rrow"><div class="rtrack"></div></div>
   </div>
-</div>
+</section>
 
 <!-- TOP BAR -->
 <header class="topbar">
@@ -66,6 +68,16 @@
   </div>
 </header>
 
+<!-- NEWS RIBBON: headlines link to their publishers -->
+<section class="ribbon ribbon-news" id="newsRibbon" aria-label="Headlines">
+  <div class="ribbon-tag" id="newsTag"><b>Desk notes</b><span>My own headlines</span></div>
+  <div class="ribbon-rows">
+    <div class="rrow"><div class="rtrack"></div></div>
+    <div class="rrow"><div class="rtrack"></div></div>
+    <div class="rrow"><div class="rtrack"></div></div>
+  </div>
+</section>
+
 <main>
 
 <!-- DESK: who this is, then the workstation -->
@@ -94,6 +106,7 @@
   </div>
 
   <div class="workspace" id="research">
+    <div class="left">
     <!-- WATCHLIST -->
     <aside class="panel watch" aria-label="Research watchlist">
       <div class="panel-head">
@@ -110,22 +123,16 @@
       <div class="watch-list" id="watchList"></div>
     </aside>
 
+    <!-- DESK NOTES -->
+    <section class="panel notes" aria-label="Desk notes">
+      <div class="panel-head"><h2>Desk notes</h2><span class="panel-meta">My own headlines</span></div>
+      <ol class="notes-list" id="notesList"></ol>
+    </section>
+    </div>
+
     <!-- DETAIL -->
     <article class="panel detail" id="detail"></article>
 
-    <!-- WIRE -->
-    <div class="side">
-      <section class="panel wire" aria-label="Newswire and desk notes">
-        <div class="panel-head">
-          <div class="wire-tabs" id="wireTabs" role="tablist" aria-label="Wire">
-            <button type="button" role="tab" data-wire="news" aria-selected="false">Newswire</button>
-            <button type="button" role="tab" data-wire="desk" aria-selected="true">Desk notes</button>
-          </div>
-          <span class="panel-meta" id="wireMeta"></span>
-        </div>
-        <ol class="wire-list" id="wireList"></ol>
-      </section>
-    </div>
   </div>
 
   <noscript>
@@ -189,7 +196,7 @@
   <div class="resume-grid">
     <div class="panel">
       <div class="panel-head"><h3>Experience</h3></div>
-      <div class="stmt">
+      <div class="stmt stmt-exp">
 
         <div class="stmt-item">
           <div class="stmt-when">Mar 2026 – Present</div>
@@ -328,14 +335,6 @@
   <p>© 2026 Harris Waseem</p>
   <p class="foot-note">Quotes are delayed and come from Yahoo Finance. Headlines belong to their publishers and link to the original article. Figures marked Desk come from my own coursework, models and reports. Nothing here is investment advice.</p>
 </footer>
-
-<!-- NEWS CRAWL: real headlines, each linking back to its publisher -->
-<div class="crawl" id="crawl" hidden>
-  <span class="crawl-tag">Newswire</span>
-  <div class="tape-view">
-    <div class="tape-track" id="crawlTrack"></div>
-  </div>
-</div>
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
 

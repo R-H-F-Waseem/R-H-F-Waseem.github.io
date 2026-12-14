@@ -17,8 +17,6 @@
   // to the feed-data branch. Quotes are delayed; headlines link to their publishers.
   const FEED_URL = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/feed-data/feed.json';
   let feed = null;
-  let wireTab = 'desk';
-  let wireTouched = false;
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
   const fmtNum = (v, d) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -49,14 +47,58 @@
     return Math.round(mins / 1440) + 'd ago';
   }
 
-  // Scroll speed stays constant however long the strip is.
-  function setScroll(track, pxPerSec) {
-    requestAnimationFrame(() => {
-      track.style.setProperty('--tape-dur', Math.max(20, Math.round(track.scrollWidth / 2 / pxPerSec)) + 's');
-    });
+  // ───────────────────────── Ribbons ─────────────────────────
+  // Two three-row ribbons. Each row loops on its own speed from a random starting point,
+  // so the rows never line up. A row with too little to fill the screen repeats its items
+  // in a shuffled order until new data arrives.
+  const shuffle = (a) => {
+    const b = a.slice();
+    for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+    return b;
+  };
+  const rotate = (a, n) => (a.length ? a.slice(n % a.length).concat(a.slice(0, n % a.length)) : a);
+  const quiet = (html) => html.replace(/^(\s*<(?:a|button)\b)/, '$1 tabindex="-1" aria-hidden="true"');
+
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function fillRow(track, items, speed) {
+    track.style.animation = 'none';
+    track.innerHTML = '';
+    if (!items.length) return;
+    const set = document.createElement('div');
+    set.className = 'rset';
+    const idx = items.map((_, i) => i);
+    const seq = rotate(idx, Math.floor(Math.random() * items.length));
+    set.innerHTML = seq.map((i) => items[i]).join('');
+    track.appendChild(set);
+    if (still.matches) return;  // reduced motion: one plain row that scrolls by hand
+    // Repeats come back in a new order, and never start with anything just shown.
+    const k = Math.min(3, Math.floor(items.length / 3));
+    const target = track.parentElement.clientWidth * 1.25 + 300;
+    for (let guard = 0; set.scrollWidth < target && guard < 30; guard++) {
+      const recent = seq.slice(-k);
+      let next = shuffle(idx);
+      for (let t = 0; t < 20 && next.slice(0, k).some((i) => recent.includes(i)); t++) next = shuffle(idx);
+      seq.push(...next);
+      set.insertAdjacentHTML('beforeend', next.map((i) => quiet(items[i])).join(''));
+    }
+    const twin = set.cloneNode(true);
+    twin.setAttribute('aria-hidden', 'true');
+    twin.querySelectorAll('a, button').forEach((el) => { el.tabIndex = -1; });
+    track.appendChild(twin);
+    const dur = set.scrollWidth / speed;
+    track.style.animation = '';
+    track.style.setProperty('--dur', dur.toFixed(1) + 's');
+    track.style.animationDelay = (-Math.random() * dur).toFixed(1) + 's';
   }
 
-  // ───────────────────────── Tape ─────────────────────────
+  function fillRibbon(id, rows, speeds) {
+    $$('#' + id + ' .rtrack').forEach((track, i) => fillRow(track, rows[i] || [], speeds[i]));
+  }
+
+  // Deal items into three rows, round robin.
+  const deal = (items) => [0, 1, 2].map((r) => items.filter((_, i) => i % 3 === r));
+
   // Desk items are figures taken from the reports and models on this page.
   const TAPE = [
     { sym: 'SYK', what: 'Adv. DCF implied', val: '$282.47', open: 'syk-dcf' },
@@ -74,63 +116,7 @@
     { sym: 'ECON', what: 'Monte Carlo', val: '5,000 runs', open: 'econometrics' }
   ];
 
-  function renderTape() {
-    const live = quotes();
-    const source = live.length ? feed.quotes.source : '';
-    const quoteItem = (q, hidden) => {
-      const p = quoteParts(q);
-      return `
-      <a class="tick" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer" title="${esc(q.label)} on ${esc(source)}"${hidden ? ' tabindex="-1"' : ''}>
-        <span class="tick-sym">${esc(q.symbol)}</span>
-        ${q.label !== q.symbol ? `<span class="tick-what">${esc(q.label)}</span>` : ''}
-        <span class="tick-val">${esc(p.val)}</span>
-        <span class="chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg)}</span>
-      </a>`;
-    };
-    const deskItem = (t, hidden) => `
-      <button type="button" class="tick" data-open="${esc(t.open)}"${t.tab != null ? ` data-tab="${t.tab}"` : ''}${hidden ? ' tabindex="-1"' : ''}>
-        ${live.length ? '<span class="tick-desk">Desk</span>' : ''}
-        <span class="tick-sym">${esc(t.sym)}</span>
-        <span class="tick-what">${esc(t.what)}</span>
-        ${t.val ? `<span class="tick-val">${esc(t.val)}</span>` : ''}
-        ${t.chg ? `<span class="chg ${t.dir}">${t.dir === 'down' ? '▼' : '▲'} ${esc(t.chg)}</span>` : ''}
-      </button>`;
-    const set = (hidden) => `<div class="tape-set"${hidden ? ' aria-hidden="true"' : ''}>${live.map((q) => quoteItem(q, hidden)).join('')}${TAPE.map((t) => deskItem(t, hidden)).join('')}</div>`;
-    const track = $('#tapeTrack');
-    track.innerHTML = set(false) + set(true);
-    setScroll(track, 55);
-
-    const tag = $('#tapeTag');
-    if (live.length) {
-      const latest = live.map((q) => q.time).sort().pop();
-      tag.textContent = 'Delayed quotes · ' + stamp(latest);
-      tag.title = 'Quotes from ' + source + ', delayed and refreshed on a schedule. Items marked Desk are figures from my own reports.';
-    } else {
-      tag.textContent = 'From my reports';
-      tag.title = 'Every figure on this tape comes from the reports and models below.';
-    }
-  }
-
-  // ───────────────────────── News crawl ─────────────────────────
-  function renderCrawl() {
-    const list = news().slice(0, 24);
-    const bar = $('#crawl');
-    bar.hidden = !list.length;
-    document.body.classList.toggle('has-crawl', list.length > 0);
-    if (!list.length) return;
-    const item = (n, hidden) => `
-      <a class="crawl-item" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"${hidden ? ' tabindex="-1"' : ''}>
-        <span class="crawl-src">${esc(n.source)}</span>
-        <span class="crawl-hl">${esc(n.title)}</span>
-        <span class="crawl-age">${esc(ago(n.time))}</span>
-      </a>`;
-    const set = (hidden) => `<div class="tape-set"${hidden ? ' aria-hidden="true"' : ''}>${list.map((n) => item(n, hidden)).join('')}</div>`;
-    const track = $('#crawlTrack');
-    track.innerHTML = set(false) + set(true);
-    setScroll(track, 70);
-  }
-
-  // ───────────────────────── Wire panel ─────────────────────────
+  // Notes are my own headlines about the work on this page.
   const WIRE = [
     { when: 'May 2026', id: 'syk-swot', tab: 1, hl: 'Stryker white paper: a quality compounder priced for near-perfect execution' },
     { when: 'May 2026', id: 'syk-dcf', tab: 0, hl: 'Advanced DCF puts Stryker at $282.47 a share on an 8.76% WACC' },
@@ -142,50 +128,92 @@
     { when: 'Oct 2025', id: 'findex-plan', tab: 0, hl: 'FINDEX marketing plan targets 1,500 users in 18 months' }
   ];
 
-  function renderWire() {
-    $$('#wireTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.wire === wireTab)));
-    const list = $('#wireList');
-    if (wireTab === 'news') {
-      const items = news();
-      $('#wireMeta').textContent = items.length ? stamp(feed.generated) : '';
-      list.innerHTML = items.length
-        ? items.map((n) => `
-          <li class="wire-item">
-            <a href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer">
-              <span class="wire-meta"><span class="wire-sym">${esc(n.source)}</span><span>${esc(ago(n.time))}</span></span>
-              <span class="wire-hl">${esc(n.title)}</span>
-            </a>
-          </li>`).join('')
-        : '<li class="wire-empty">The news feed is not available right now. Desk notes are in the next tab.</li>';
+  function quoteTick(q, source) {
+    const p = quoteParts(q);
+    return `<a class="tick" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer" title="${esc(q.label)} on ${esc(source)}"><span class="tick-sym">${esc(q.symbol)}</span>${q.label !== q.symbol ? `<span class="tick-what">${esc(q.label)}</span>` : ''}<span class="tick-val">${esc(p.val)}</span><span class="chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg)}</span></a>`;
+  }
+
+  function deskTick(t, badge) {
+    return `<button type="button" class="tick" data-open="${esc(t.open)}"${t.tab != null ? ` data-tab="${t.tab}"` : ''}>${badge ? '<span class="tick-desk">Desk</span>' : ''}<span class="tick-sym">${esc(t.sym)}</span><span class="tick-what">${esc(t.what)}</span>${t.val ? `<span class="tick-val">${esc(t.val)}</span>` : ''}${t.chg ? `<span class="chg ${t.dir}">${t.dir === 'down' ? '▼' : '▲'} ${esc(t.chg)}</span>` : ''}</button>`;
+  }
+
+  function setTag(id, head, sub, title) {
+    const tag = $('#' + id);
+    tag.querySelector('b').textContent = head;
+    tag.querySelector('span').textContent = sub;
+    tag.title = title;
+  }
+
+  function renderQuotes() {
+    const live = quotes();
+    let rows;
+    if (live.length) {
+      const src = feed.quotes.source;
+      const markets = live.filter((q) => q.label === q.symbol).map((q) => quoteTick(q, src));
+      const stocks = live.filter((q) => q.label !== q.symbol).map((q) => quoteTick(q, src));
+      const desk = TAPE.map((t) => deskTick(t, true));
+      rows = markets.length && stocks.length ? [markets, stocks, desk] : deal(live.map((q) => quoteTick(q, src)).concat(desk));
+      setTag('quoteTag', 'Delayed', stamp(live.map((q) => q.time).sort().pop()),
+        'Quotes from ' + src + ', delayed and refreshed on a schedule. Items marked Desk are figures from my own reports.');
     } else {
-      $('#wireMeta').textContent = 'My own headlines';
-      list.innerHTML = WIRE.map((w) => `
-        <li class="wire-item">
-          <button type="button" data-open="${esc(w.id)}" data-tab="${w.tab}">
-            <span class="wire-meta"><span class="wire-sym">${esc(w.sym || byId[w.id].sym)}</span><span>${esc(w.when)}</span></span>
-            <span class="wire-hl">${esc(w.hl)}</span>
-          </button>
-        </li>`).join('');
+      rows = deal(TAPE.map((t) => deskTick(t, false)));
+      setTag('quoteTag', 'Desk', 'From my reports', 'Every figure here comes from the reports and models below.');
     }
-    list.scrollTop = 0;
+    fillRibbon('quoteRibbon', rows, [34, 41, 29]);
+  }
+
+  function renderNews() {
+    const list = news();
+    let rows;
+    if (list.length) {
+      rows = deal(list.map((n) => `<a class="tick news" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span><span class="news-hl">${esc(n.title)}</span><span class="news-age">${esc(ago(n.time))}</span></a>`));
+      setTag('newsTag', 'Newswire', stamp(feed.generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
+    } else {
+      rows = deal(WIRE.map((w) => `<button type="button" class="tick news" data-open="${esc(w.id)}" data-tab="${w.tab}"><span class="news-src">${esc(w.sym || byId[w.id].sym)}</span><span class="news-hl">${esc(w.hl)}</span><span class="news-age">${esc(w.when)}</span></button>`));
+      setTag('newsTag', 'Desk notes', 'My own headlines', 'The news feed is not available right now. These are my own headlines about the work below.');
+    }
+    fillRibbon('newsRibbon', rows, [58, 47, 66]);
+  }
+
+  function renderNotes() {
+    $('#notesList').innerHTML = WIRE.map((w) => `
+      <li class="note-item">
+        <button type="button" data-open="${esc(w.id)}" data-tab="${w.tab}">
+          <span class="note-meta"><span class="note-sym">${esc(w.sym || byId[w.id].sym)}</span><span>${esc(w.when)}</span></span>
+          <span class="note-hl">${esc(w.hl)}</span>
+        </button>
+      </li>`).join('');
   }
 
   let redrawCharts = null;
+  let lastGenerated = null;
 
   function loadFeed() {
     fetch(FEED_URL, { cache: 'no-cache' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((d) => {
-        if (!d || typeof d !== 'object') return;
+        if (!d || typeof d !== 'object' || d.generated === lastGenerated) return;
+        lastGenerated = d.generated;
         feed = d;
-        if (!wireTouched && news().length) wireTab = 'news';
-        renderTape();
-        renderCrawl();
-        renderWire();
+        renderQuotes();
+        renderNews();
         if (redrawCharts) redrawCharts();
       })
       .catch(() => { /* the page works without the feed */ });
   }
+
+  // Refill the rows when the window gets wider than they were built for.
+  let ribbonWidth = window.innerWidth;
+  let ribbonTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(ribbonTimer);
+    ribbonTimer = setTimeout(() => {
+      if (Math.abs(window.innerWidth - ribbonWidth) < 80) return;
+      ribbonWidth = window.innerWidth;
+      renderQuotes();
+      renderNews();
+    }, 250);
+  });
 
   // ───────────────────────── Watchlist ─────────────────────────
   function renderWatch() {
@@ -579,8 +607,6 @@
       openProject(opener.dataset.open, Number(opener.dataset.tab || 0), true);
       return;
     }
-    const wt = e.target.closest('#wireTabs button');
-    if (wt) { wireTab = wt.dataset.wire; wireTouched = true; renderWire(); return; }
     const row = e.target.closest('.watch-row');
     if (row) { openProject(row.dataset.id, 0, false); return; }
     const tab = e.target.closest('.d-tabs button');
@@ -671,8 +697,9 @@
   });
 
   $('#acctCount').textContent = projects.length;
-  renderTape();
-  renderWire();
+  renderQuotes();
+  renderNews();
+  renderNotes();
   renderWatch();
   renderDetail();
   syncThemeButton();
