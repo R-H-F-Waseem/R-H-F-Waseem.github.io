@@ -123,6 +123,13 @@ button { font: inherit; color: inherit; }
   color: var(--accent);
 }
 .tick.news { font-family: var(--f-sans); font-size: 12.5px; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--up); flex: none; animation: live-pulse 2s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: 0.35; } }
+.tick.flash-up .tick-val { animation: flash-up 0.9s ease-out; }
+.tick.flash-down .tick-val { animation: flash-down 0.9s ease-out; }
+@keyframes flash-up { from { background: color-mix(in srgb, var(--up) 35%, transparent); } }
+@keyframes flash-down { from { background: color-mix(in srgb, var(--down) 35%, transparent); } }
+.ribbon.is-stale .ribbon-tag, .ribbon-mini.is-stale .ribbon-tag { background: var(--down); color: #fff; }
 .tick.news:hover .news-hl { text-decoration: underline; text-underline-offset: 3px; }
 .news-src { font-family: var(--f-mono); font-size: 10.5px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
 .news-age { font-family: var(--f-mono); font-size: 10.5px; color: var(--muted); }
@@ -595,6 +602,7 @@ h1 {
   html { scroll-behavior: auto; }
   .rtrack { animation: none; }
   .ribbon-mini { transition: none; }
+  .live-dot { animation: none; }
   .rrow { overflow-x: auto; scrollbar-width: none; }
   .rset[aria-hidden="true"], .tick[aria-hidden="true"] { display: none; }
   .status::before { animation: none !important; }

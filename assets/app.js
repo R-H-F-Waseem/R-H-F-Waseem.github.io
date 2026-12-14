@@ -16,6 +16,9 @@
   // feed.json is built on a schedule by .github/workflows/feed.yml (feed/build_feed.py) and published
   // to the feed-data branch. Quotes are delayed; headlines link to their publishers.
   const FEED_URL = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/feed-data/feed.json';
+  // Near-live quotes from the Cloudflare relay in relay/quote-relay.js. Empty means the
+  // scheduled feed alone is used.
+  const RELAY_URL = 'https://quote-relay.rhf-h-waseem.workers.dev/quotes';
   let feed = null;
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
@@ -131,7 +134,8 @@
 
   function quoteTick(q, source) {
     const p = quoteParts(q);
-    return `<a class="tick" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer" title="${esc(q.label)} on ${esc(source)}"><span class="tick-sym">${esc(q.symbol)}</span>${q.label !== q.symbol ? `<span class="tick-what">${esc(q.label)}</span>` : ''}<span class="tick-val">${esc(p.val)}</span><span class="chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg)}</span></a>`;
+    const title = q.live ? q.label + ' on Coinbase, live. Change is over 24 hours.' : q.label + ' on ' + source;
+    return `<a class="tick${q.live ? ' is-live' : ''}" data-q="${esc(q.symbol)}" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer" title="${esc(title)}">${q.live ? '<span class="live-dot" aria-hidden="true"></span>' : ''}<span class="tick-sym">${esc(q.symbol)}</span>${q.label !== q.symbol ? `<span class="tick-what">${esc(q.label)}</span>` : ''}<span class="tick-val">${esc(p.val)}</span><span class="chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg)}</span></a>`;
   }
 
   function deskTick(t, badge) {
@@ -155,10 +159,6 @@
       const stocks = live.filter((q) => q.label !== q.symbol).map((q) => quoteTick(q, src));
       const desk = TAPE.map((t) => deskTick(t, true));
       rows = markets.length && stocks.length ? [markets, stocks, desk] : deal(live.map((q) => quoteTick(q, src)).concat(desk));
-      const when = stamp(live.map((q) => q.time).sort().pop());
-      const why = 'Quotes from ' + src + ', delayed and refreshed on a schedule. Items marked Desk are figures from my own reports.';
-      setTag('quoteTag', 'Delayed', when, why);
-      setTag('miniTag', 'Delayed', when, why);
       mini = live.map((q) => quoteTick(q, src)).concat(desk);
     } else {
       rows = deal(TAPE.map((t) => deskTick(t, false)));
@@ -168,7 +168,161 @@
     }
     fillRibbon('quoteRibbon', rows, [34, 41, 29]);
     fillRow($('#miniRibbon .rtrack'), mini, 45);
+    syncStale();
   }
+
+  // During market hours, a quote feed older than this is called stale rather than delayed.
+  const STALE_MIN = 30;
+  function syncStale() {
+    const sched = quotes().filter((q) => !q.live);
+    if (!sched.length) return;
+    const latest = sched.map((q) => q.time).sort().pop();
+    const age = Math.round((Date.now() - Date.parse(latest)) / 60000);
+    const open = $('#session').dataset.state === 'open';
+    const stale = open && age > STALE_MIN;
+    const near = open && relayOk && age <= 5;
+    const head = stale ? 'Stale' : near ? 'Near live' : 'Delayed';
+    const why = stale
+      ? 'The quote feed has not refreshed for ' + age + ' minutes. These prices are out of date.'
+      : near
+        ? 'Quotes from ' + feed.quotes.source + ', refreshed every 20 seconds; some exchanges delay their data. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.'
+        : 'Quotes from ' + feed.quotes.source + ', delayed and refreshed on a schedule. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.';
+    ['quoteTag', 'miniTag'].forEach((id) => setTag(id, head, stamp(latest), why));
+    ['#quoteRibbon', '#miniRibbon'].forEach((sel) => $(sel).classList.toggle('is-stale', stale));
+  }
+
+  // ───────────────────────── Live crypto (Coinbase) ─────────────────────────
+  // Coinbase's public ticker channel needs no account. Live prices replace the scheduled ones in
+  // place, so the rows keep scrolling. The change is measured from Coinbase's 24-hour open.
+  const COINBASE_WS = 'wss://ws-feed.exchange.coinbase.com';
+  const LIVE = { 'BTC-USD': { symbol: 'Bitcoin', link: 'https://www.coinbase.com/price/bitcoin' } };
+  const liveTicks = {};
+  const relayQuotes = {};
+  const painted = {};
+  const dirty = new Set();
+  let ws = null;
+  let wsRetry = 0;
+  let wsTimer = 0;
+  let relayOk = false;
+  let relayTimer = 0;
+
+  // Newer relay quotes replace scheduled ones; Coinbase replaces both for its symbols.
+  function overlayLive() {
+    quotes().forEach((q) => {
+      const r = relayQuotes[q.symbol];
+      if (r && !(Date.parse(r.time) < Date.parse(q.time))) {
+        if (r.price !== q.price || r.time !== q.time) dirty.add(q.symbol);
+        Object.assign(q, { price: r.price, prev: r.prev, change: r.change, pct: r.pct, time: r.time });
+      }
+      if (liveTicks[q.symbol]) Object.assign(q, liveTicks[q.symbol]);
+    });
+  }
+
+  function onTicker(m) {
+    const spec = LIVE[m.product_id];
+    const price = Number(m.price);
+    const open = Number(m.open_24h);
+    if (!spec || !(price > 0) || !(open > 0)) return;
+    liveTicks[spec.symbol] = {
+      price, prev: open, change: price - open, pct: (price / open - 1) * 100,
+      time: m.time || new Date().toISOString(), link: spec.link, live: true
+    };
+    overlayLive();
+    dirty.add(spec.symbol);
+  }
+
+  // Repaint changed ticks at most once a second, flashing the value when it moves.
+  function paintLive() {
+    if (!dirty.size) return;
+    const syms = Array.from(dirty);
+    dirty.clear();
+    syms.forEach((sym) => {
+      const q = quotes().find((x) => x.symbol === sym);
+      if (!q) return;
+      const p = quoteParts(q);
+      const moved = painted[sym] == null ? '' : q.price > painted[sym] ? 'flash-up' : q.price < painted[sym] ? 'flash-down' : '';
+      painted[sym] = q.price;
+      $$('.tick[data-q="' + CSS.escape(sym) + '"]').forEach((el) => {
+        if (q.live && !el.classList.contains('is-live')) {
+          el.classList.add('is-live');
+          el.insertAdjacentHTML('afterbegin', '<span class="live-dot" aria-hidden="true"></span>');
+          el.href = q.link;
+          el.title = q.label + ' on Coinbase, live. Change is over 24 hours.';
+        }
+        el.querySelector('.tick-val').textContent = p.val;
+        const chg = el.querySelector('.chg');
+        chg.className = 'chg ' + (p.up ? 'up' : 'down');
+        chg.textContent = (p.up ? '▲' : '▼') + ' ' + p.chg;
+        if (moved && !still.matches) {
+          el.classList.remove('flash-up', 'flash-down');
+          void el.offsetWidth;
+          el.classList.add(moved);
+        }
+      });
+    });
+    if (syms.includes('SYK') && redrawCharts) redrawCharts();
+    syncStale();
+  }
+
+  function pollRelay() {
+    clearTimeout(relayTimer);
+    if (!RELAY_URL || document.hidden) return;
+    fetch(RELAY_URL, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((d) => {
+        if (!d || !Array.isArray(d.items)) return;
+        d.items.forEach((q) => { if (q && q.symbol && Number(q.price) > 0 && q.time) relayQuotes[q.symbol] = q; });
+        relayOk = true;
+        if (!quotes().length) {
+          // The scheduled feed has not arrived (or failed): build the ribbons from the relay.
+          feed = Object.assign(feed || {}, { quotes: { source: d.source || 'Yahoo Finance', items: d.items.map((q) => Object.assign({}, q)) } });
+          overlayLive();
+          renderQuotes();
+          if (redrawCharts) redrawCharts();
+          connectLive();
+        } else {
+          overlayLive();
+        }
+      })
+      .catch(() => { relayOk = false; })
+      .finally(() => {
+        relayTimer = setTimeout(pollRelay, $('#session').dataset.state === 'open' ? 20 * 1000 : 120 * 1000);
+      });
+  }
+
+  function connectLive() {
+    if (ws || document.hidden || !('WebSocket' in window)) return;
+    if (!quotes().some((q) => Object.values(LIVE).some((s) => s.symbol === q.symbol))) return;
+    try { ws = new WebSocket(COINBASE_WS); } catch (e) { ws = null; return; }
+    const sock = ws;
+    sock.onopen = () => {
+      wsRetry = 0;
+      sock.send(JSON.stringify({ type: 'subscribe', product_ids: Object.keys(LIVE), channels: ['ticker'] }));
+    };
+    sock.onmessage = (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m && m.type === 'ticker') onTicker(m);
+    };
+    sock.onclose = () => {
+      if (ws === sock) ws = null;
+      clearTimeout(wsTimer);
+      if (!document.hidden) wsTimer = setTimeout(connectLive, Math.min(60000, 2000 * 2 ** wsRetry++));
+    };
+    sock.onerror = () => { try { sock.close(); } catch (x) {} };
+  }
+
+  // Close the socket while the tab is hidden; reconnect when it comes back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearTimeout(wsTimer);
+      clearTimeout(relayTimer);
+      if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); }
+    } else {
+      connectLive();
+      pollRelay();
+    }
+  });
 
   function renderNews() {
     const list = news();
@@ -203,9 +357,11 @@
         if (!d || typeof d !== 'object' || d.generated === lastGenerated) return;
         lastGenerated = d.generated;
         feed = d;
+        overlayLive();
         renderQuotes();
         renderNews();
         if (redrawCharts) redrawCharts();
+        connectLive();
       })
       .catch(() => { /* the page works without the feed */ });
   }
@@ -727,8 +883,11 @@
   syncMini();
   tickClock();
   setInterval(tickClock, 1000);
+  setInterval(paintLive, 1000);
+  setInterval(() => { if (quotes().length) syncStale(); }, 60 * 1000);
   loadFeed();
   setInterval(() => { if (!document.hidden) loadFeed(); }, 5 * 60 * 1000);
+  pollRelay();
   if (byId[fromHash]) {
     requestAnimationFrame(() => $('#research').scrollIntoView({ block: 'start' }));
   }
