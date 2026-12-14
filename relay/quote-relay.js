@@ -8,6 +8,11 @@
 // However many people visit, the upstream sites see one round of requests per period. A source
 // that fails keeps its last good items. Browsers may read the relay only from the site (CORS).
 //
+// Timer: GitHub's own schedule for the feed workflow is unreliable, so a Cloudflare cron trigger
+// (relay/wrangler.toml) asks GitHub to run it: every 15 minutes on weekdays from 13:00 to 21:59 UTC
+// (around US market hours in both summer and winter), hourly otherwise. It needs the Worker secret
+// GITHUB_TOKEN: a fine-grained GitHub token for this repository only, with Actions read and write.
+//
 // Deploy: Cloudflare dashboard → Workers & Pages → the Worker → Edit code → paste this file → Deploy.
 
 const SOURCES = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/main/feed/sources.json';
@@ -211,6 +216,34 @@ async function buildNews(last) {
   return { generated: iso(now), ok, total: feeds.length, items, status };
 }
 
+// ───────────── Feed timer ─────────────
+const FEED_WORKFLOW = 'https://api.github.com/repos/R-H-F-Waseem/R-H-F-Waseem.github.io/actions/workflows/feed.yml/dispatches';
+
+function feedDue(ms) {
+  const t = new Date(ms);
+  const day = t.getUTCDay();
+  const hour = t.getUTCHours();
+  const market = day >= 1 && day <= 5 && hour >= 13 && hour <= 21;
+  return market || t.getUTCMinutes() < 15; // outside market hours, only the run at the top of the hour
+}
+
+async function runFeed(env) {
+  if (!env.GITHUB_TOKEN) { console.log('Feed timer: the GITHUB_TOKEN secret is not set, so nothing was run.'); return; }
+  const r = await fetch(FEED_WORKFLOW, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + env.GITHUB_TOKEN,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': UA,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ ref: 'main' })
+  });
+  if (r.status === 204) console.log('Feed timer: asked GitHub to rebuild the feed.');
+  else console.error('Feed timer: GitHub answered HTTP ' + r.status + ': ' + (await r.text()).slice(0, 300));
+}
+
 // ───────────── Routing and caching ─────────────
 // One refresh at a time per route; everyone else waits for it rather than calling upstream again.
 const routes = {
@@ -219,6 +252,10 @@ const routes = {
 };
 
 export default {
+  async scheduled(event, env, ctx) {
+    if (feedDue(event.scheduledTime)) ctx.waitUntil(runFeed(env));
+  },
+
   async fetch(request) {
     const origin = request.headers.get('Origin') || '';
     const allow = origin === SITE || /^http:\/\/localhost(:\d+)?$/.test(origin) ? origin : SITE;

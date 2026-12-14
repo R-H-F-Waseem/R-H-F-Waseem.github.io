@@ -55,6 +55,6 @@ The page asks for quotes every 20 seconds during market hours (every 2 minutes o
 
 Changes to `relay/` deploy themselves: when they reach `main`, `.github/workflows/relay.yml` publishes the Worker with Wrangler (settings in `relay/wrangler.toml`) and then checks that `/quotes` and `/news` answer. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. To redeploy without a change, run the workflow by hand from the Actions tab. The Worker's address is `RELAY` near the top of `assets/app.js`; leave that empty to turn the relay off.
 
-GitHub runs scheduled workflows late or not at all when it is busy, so the scheduled feed is the fallback, not the main source.
+GitHub runs scheduled workflows late or not at all when it is busy, so the relay also keeps the scheduled feed running: a Cloudflare cron trigger (in `relay/wrangler.toml`) asks GitHub to run the feed workflow every 15 minutes on weekdays from 13:00 to 21:59 UTC, and hourly otherwise. GitHub's own schedule stays in the workflow as a backup. The timer needs a Worker secret named `GITHUB_TOKEN`: a fine-grained GitHub token for this repository only, with the Actions permission set to read and write. Without it the timer does nothing. Its runs and any errors show under the Worker's Logs in the Cloudflare dashboard.
 
 The NYSE session pill is computed from the visitor's clock and a holiday list that runs through 2027 (`HOLIDAYS` in `assets/app.js`).

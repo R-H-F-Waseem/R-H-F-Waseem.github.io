@@ -3,11 +3,14 @@ name: Build market feed
 # Fetches delayed quotes and news headlines and publishes feed.json to the
 # feed-data branch, which the site reads. Sources are listed in feed/sources.json.
 on:
+  # The relay Worker's Cloudflare timer runs this through workflow_dispatch (see relay/quote-relay.js).
+  # GitHub's own schedule below is kept as a backup; it often runs late or not at all.
   schedule:
     - cron: '7,22,37,52 13-21 * * 1-5'   # every 15 minutes around US market hours
     - cron: '11 * * * *'                 # hourly otherwise
   workflow_dispatch:
   push:
+    branches: [main]   # only reviewed code publishes the feed
     paths:
       - 'feed/**'
       - '.github/workflows/feed.yml'
