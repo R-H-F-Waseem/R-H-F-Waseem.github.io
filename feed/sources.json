@@ -1,0 +1,133 @@
+{
+  "news": [
+    {
+      "name": "Yahoo Finance",
+      "url": "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SYK,JNJ,ABT,BSX,EW,PYPL,UBER&region=US&lang=en-US",
+      "max": 10,
+      "skip": "^Got \\$|^\\d+ (Stocks?|Reasons|Things|Unstoppable|Top)|to Buy (Now|Today|Hand Over Fist)|Millionaire|Market Forecast to|Could Pay You"
+    },
+    {
+      "name": "Nasdaq",
+      "url": "https://www.nasdaq.com/feed/rssoutbound?category=Markets",
+      "max": 6,
+      "skip": "\\bETF\\b|Inflow|Outflow|Crosses|Moving Average|Oversold|Overbought|Dividend Reminder"
+    },
+    {
+      "name": "BBC Business",
+      "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+      "max": 6
+    },
+    {
+      "name": "The Guardian",
+      "url": "https://www.theguardian.com/business/rss",
+      "max": 6
+    },
+    {
+      "name": "NPR Economy",
+      "url": "https://feeds.npr.org/1017/rss.xml",
+      "max": 4
+    },
+    {
+      "name": "Federal Reserve",
+      "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "max": 4
+    },
+    {
+      "name": "NY Fed",
+      "url": "https://libertystreeteconomics.newyorkfed.org/feed/",
+      "max": 3
+    },
+    {
+      "name": "FRED Blog",
+      "url": "https://fredblog.stlouisfed.org/feed/",
+      "max": 2
+    },
+    {
+      "name": "SEC",
+      "url": "https://www.sec.gov/news/pressreleases.rss",
+      "max": 4
+    },
+    {
+      "name": "BLS",
+      "url": "https://www.bls.gov/feed/bls_latest.rss",
+      "max": 3
+    },
+    {
+      "name": "BEA",
+      "url": "https://apps.bea.gov/rss/rss.xml",
+      "max": 3
+    },
+    {
+      "name": "ECB",
+      "url": "https://www.ecb.europa.eu/rss/press.html",
+      "max": 3
+    }
+  ],
+  "quotes": [
+    {
+      "symbol": "^GSPC",
+      "label": "S&P 500"
+    },
+    {
+      "symbol": "^IXIC",
+      "label": "Nasdaq"
+    },
+    {
+      "symbol": "^DJI",
+      "label": "Dow"
+    },
+    {
+      "symbol": "^RUT",
+      "label": "Russell 2000"
+    },
+    {
+      "symbol": "^VIX",
+      "label": "VIX"
+    },
+    {
+      "symbol": "^TNX",
+      "label": "US 10Y",
+      "kind": "yield"
+    },
+    {
+      "symbol": "GC=F",
+      "label": "Gold"
+    },
+    {
+      "symbol": "CL=F",
+      "label": "WTI crude"
+    },
+    {
+      "symbol": "BTC-USD",
+      "label": "Bitcoin"
+    },
+    {
+      "symbol": "SYK",
+      "label": "Stryker"
+    },
+    {
+      "symbol": "JNJ",
+      "label": "J&J"
+    },
+    {
+      "symbol": "ABT",
+      "label": "Abbott"
+    },
+    {
+      "symbol": "BSX",
+      "label": "Boston Sci"
+    },
+    {
+      "symbol": "EW",
+      "label": "Edwards"
+    },
+    {
+      "symbol": "PYPL",
+      "label": "PayPal"
+    },
+    {
+      "symbol": "UBER",
+      "label": "Uber"
+    }
+  ]
+}
