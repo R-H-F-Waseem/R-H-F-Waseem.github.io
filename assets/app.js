@@ -12,8 +12,52 @@
 
   const state = { filter: 'all', id: 'syk-dcf', tab: 0 };
 
+  // ───────────────────────── Live feed ─────────────────────────
+  // feed.json is built on a schedule by .github/workflows/feed.yml and published
+  // to the feed-data branch. Quotes are delayed; headlines link to their publishers.
+  const FEED_URL = 'https://raw.githubusercontent.com/R-H-F-Waseem/R-H-F-Waseem.github.io/feed-data/feed.json';
+  let feed = null;
+  let wireTab = 'desk';
+  let wireTouched = false;
+
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
+  const fmtNum = (v, d) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const quotes = () => (feed && feed.quotes && Array.isArray(feed.quotes.items) ? feed.quotes.items : []);
+  const news = () => (feed && Array.isArray(feed.news) ? feed.news : []);
+  const quoteFor = (sym) => quotes().find((q) => q.symbol === sym);
+
+  function quoteParts(q) {
+    const up = Number(q.change) >= 0;
+    if (q.kind === 'yield') return { val: fmtNum(q.price, 2) + '%', chg: Math.abs(q.change * 100).toFixed(1) + ' bp', up };
+    return { val: fmtNum(q.price, 2), chg: Math.abs(q.pct).toFixed(2) + '%', up };
+  }
+
+  function stamp(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const day = (x) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(x);
+    const time = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(d) + ' ET';
+    return day(d) === day(new Date()) ? time : day(d) + ', ' + time;
+  }
+
+  function ago(iso) {
+    const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (isNaN(mins)) return '';
+    if (mins < 1) return 'now';
+    if (mins < 60) return mins + 'm ago';
+    if (mins < 1440) return Math.round(mins / 60) + 'h ago';
+    return Math.round(mins / 1440) + 'd ago';
+  }
+
+  // Scroll speed stays constant however long the strip is.
+  function setScroll(track, pxPerSec) {
+    requestAnimationFrame(() => {
+      track.style.setProperty('--tape-dur', Math.max(20, Math.round(track.scrollWidth / 2 / pxPerSec)) + 's');
+    });
+  }
+
   // ───────────────────────── Tape ─────────────────────────
-  // Every figure here is taken from the reports and models on this page.
+  // Desk items are figures taken from the reports and models on this page.
   const TAPE = [
     { sym: 'SYK', what: 'Adv. DCF implied', val: '$282.47', open: 'syk-dcf' },
     { sym: 'SYK', what: 'WACC', val: '8.76%', open: 'syk-dcf' },
@@ -31,20 +75,62 @@
   ];
 
   function renderTape() {
-    const item = (t, hidden) => `
+    const live = quotes();
+    const source = live.length ? feed.quotes.source : '';
+    const quoteItem = (q, hidden) => {
+      const p = quoteParts(q);
+      return `
+      <a class="tick" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer" title="${esc(q.label)} on ${esc(source)}"${hidden ? ' tabindex="-1"' : ''}>
+        <span class="tick-sym">${esc(q.symbol)}</span>
+        ${q.label !== q.symbol ? `<span class="tick-what">${esc(q.label)}</span>` : ''}
+        <span class="tick-val">${esc(p.val)}</span>
+        <span class="chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg)}</span>
+      </a>`;
+    };
+    const deskItem = (t, hidden) => `
       <button type="button" class="tick" data-open="${esc(t.open)}"${t.tab != null ? ` data-tab="${t.tab}"` : ''}${hidden ? ' tabindex="-1"' : ''}>
+        ${live.length ? '<span class="tick-desk">Desk</span>' : ''}
         <span class="tick-sym">${esc(t.sym)}</span>
         <span class="tick-what">${esc(t.what)}</span>
         ${t.val ? `<span class="tick-val">${esc(t.val)}</span>` : ''}
         ${t.chg ? `<span class="chg ${t.dir}">${t.dir === 'down' ? '▼' : '▲'} ${esc(t.chg)}</span>` : ''}
       </button>`;
-    const set = (hidden) => `<div class="tape-set"${hidden ? ' aria-hidden="true"' : ''}>${TAPE.map((t) => item(t, hidden)).join('')}</div>`;
+    const set = (hidden) => `<div class="tape-set"${hidden ? ' aria-hidden="true"' : ''}>${live.map((q) => quoteItem(q, hidden)).join('')}${TAPE.map((t) => deskItem(t, hidden)).join('')}</div>`;
     const track = $('#tapeTrack');
     track.innerHTML = set(false) + set(true);
-    track.style.setProperty('--tape-dur', TAPE.length * 6 + 's');
+    setScroll(track, 55);
+
+    const tag = $('#tapeTag');
+    if (live.length) {
+      const latest = live.map((q) => q.time).sort().pop();
+      tag.textContent = 'Delayed quotes · ' + stamp(latest);
+      tag.title = 'Quotes from ' + source + ', delayed and refreshed on a schedule. Items marked Desk are figures from my own reports.';
+    } else {
+      tag.textContent = 'From my reports';
+      tag.title = 'Every figure on this tape comes from the reports and models below.';
+    }
   }
 
-  // ───────────────────────── Research wire ─────────────────────────
+  // ───────────────────────── News crawl ─────────────────────────
+  function renderCrawl() {
+    const list = news().slice(0, 24);
+    const bar = $('#crawl');
+    bar.hidden = !list.length;
+    document.body.classList.toggle('has-crawl', list.length > 0);
+    if (!list.length) return;
+    const item = (n, hidden) => `
+      <a class="crawl-item" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"${hidden ? ' tabindex="-1"' : ''}>
+        <span class="crawl-src">${esc(n.source)}</span>
+        <span class="crawl-hl">${esc(n.title)}</span>
+        <span class="crawl-age">${esc(ago(n.time))}</span>
+      </a>`;
+    const set = (hidden) => `<div class="tape-set"${hidden ? ' aria-hidden="true"' : ''}>${list.map((n) => item(n, hidden)).join('')}</div>`;
+    const track = $('#crawlTrack');
+    track.innerHTML = set(false) + set(true);
+    setScroll(track, 70);
+  }
+
+  // ───────────────────────── Wire panel ─────────────────────────
   const WIRE = [
     { when: 'May 2026', id: 'syk-swot', tab: 1, hl: 'Stryker white paper: a quality compounder priced for near-perfect execution' },
     { when: 'May 2026', id: 'syk-dcf', tab: 0, hl: 'Advanced DCF puts Stryker at $282.47 a share on an 8.76% WACC' },
@@ -57,13 +143,48 @@
   ];
 
   function renderWire() {
-    $('#wireList').innerHTML = WIRE.map((w) => `
-      <li class="wire-item">
-        <button type="button" data-open="${esc(w.id)}" data-tab="${w.tab}">
-          <span class="wire-meta"><span class="wire-sym">${esc(w.sym || byId[w.id].sym)}</span><span>${esc(w.when)}</span></span>
-          <span class="wire-hl">${esc(w.hl)}</span>
-        </button>
-      </li>`).join('');
+    $$('#wireTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.wire === wireTab)));
+    const list = $('#wireList');
+    if (wireTab === 'news') {
+      const items = news();
+      $('#wireMeta').textContent = items.length ? stamp(feed.generated) : '';
+      list.innerHTML = items.length
+        ? items.map((n) => `
+          <li class="wire-item">
+            <a href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer">
+              <span class="wire-meta"><span class="wire-sym">${esc(n.source)}</span><span>${esc(ago(n.time))}</span></span>
+              <span class="wire-hl">${esc(n.title)}</span>
+            </a>
+          </li>`).join('')
+        : '<li class="wire-empty">The news feed is not available right now. Desk notes are in the next tab.</li>';
+    } else {
+      $('#wireMeta').textContent = 'My own headlines';
+      list.innerHTML = WIRE.map((w) => `
+        <li class="wire-item">
+          <button type="button" data-open="${esc(w.id)}" data-tab="${w.tab}">
+            <span class="wire-meta"><span class="wire-sym">${esc(w.sym || byId[w.id].sym)}</span><span>${esc(w.when)}</span></span>
+            <span class="wire-hl">${esc(w.hl)}</span>
+          </button>
+        </li>`).join('');
+    }
+    list.scrollTop = 0;
+  }
+
+  let redrawCharts = null;
+
+  function loadFeed() {
+    fetch(FEED_URL, { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((d) => {
+        if (!d || typeof d !== 'object') return;
+        feed = d;
+        if (!wireTouched && news().length) wireTab = 'news';
+        renderTape();
+        renderCrawl();
+        renderWire();
+        if (redrawCharts) redrawCharts();
+      })
+      .catch(() => { /* the page works without the feed */ });
   }
 
   // ───────────────────────── Watchlist ─────────────────────────
@@ -214,10 +335,8 @@
           </div>
         </div>
         <div class="chart" id="valChart"></div>
-        <div class="legend">
-          <span><i class="round"></i>Implied share price</span>
-          <span><i class="bandkey"></i>Market price at analysis, $285 to $307</span>
-        </div>
+        <div class="legend" id="valLegend"></div>
+        <p class="live-line" id="valLive" hidden></p>
       </div>
       <p class="note">${esc(d.finNote)} WACC 8.76%, terminal growth 3.0%. Full tables are under Key Metrics and Valuation Data.</p>`;
 
@@ -226,6 +345,7 @@
       drawFinancials(d);
       drawValuation(d);
     };
+    redrawCharts = draw;
     $('#metricSeg').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-metric]');
       if (!b) return;
@@ -321,27 +441,35 @@
 
   function drawValuation(d) {
     const host = $('#valChart');
+    const live = quoteFor('SYK');
+    const last = live ? Number(live.price) : null;
     const W = Math.max(260, host.clientWidth);
     const rowH = 46;
+    const rows = d.scenarios.length + (last ? 1 : 0);
     const pad = { l: 6, r: 70, t: 26, b: 24 };
-    const H = pad.t + rowH * d.scenarios.length + pad.b;
+    const H = pad.t + rowH * rows + pad.b;
     const iw = W - pad.l - pad.r;
-    const lo = 200, hi = 360;
+    const prices = d.scenarios.map((s) => s.price).concat(last ? [last] : []);
+    const lo = Math.min(200, Math.floor((Math.min.apply(null, prices) - 10) / 40) * 40);
+    const hi = Math.max(360, Math.ceil(Math.max.apply(null, prices) / 40) * 40);
+    const step = hi - lo > 240 ? 80 : 40;
     const x = (v) => pad.l + ((v - lo) / (hi - lo)) * iw;
     const plotBottom = H - pad.b;
 
     let g = `<rect class="mband" x="${x(285)}" y="${pad.t - 6}" width="${x(307) - x(285)}" height="${plotBottom - pad.t + 6}"/>`;
-    g += `<text x="${(x(285) + x(307)) / 2}" y="${pad.t - 12}" text-anchor="middle">Market $285–307</text>`;
-    for (let t = lo; t <= hi; t += 40) {
+    g += `<text x="${(x(285) + x(307)) / 2}" y="${pad.t - 12}" text-anchor="middle">At analysis $285–307</text>`;
+    for (let t = lo; t <= hi; t += step) {
       g += `<text x="${x(t)}" y="${H - 6}" text-anchor="${t === lo ? 'start' : 'middle'}">$${t}</text>`;
     }
     g += `<line class="axis" x1="${pad.l}" x2="${pad.l + iw}" y1="${plotBottom}" y2="${plotBottom}"/>`;
+    if (last) g += `<line class="ref" x1="${x(last)}" x2="${x(last)}" y1="${pad.t - 6}" y2="${pad.t + rowH * d.scenarios.length + 30}"/>`;
 
     d.scenarios.forEach((s, i) => {
       const top = pad.t + rowH * i;
       const ty = top + 30;
       const strong = /Advanced/.test(s.name);
-      const tip = [s.name, 'Implied price ' + s.priceRaw, 'Enterprise value ' + s.ev + 'M', 'Equity value ' + s.equity + 'M', 'Market vs. implied ' + s.vs];
+      const tip = [s.name, 'Implied price ' + s.priceRaw, 'Enterprise value ' + s.ev + 'M', 'Equity value ' + s.equity + 'M', 'Market vs. implied at analysis ' + s.vs];
+      if (last) tip.push('Last price vs. implied ' + signed((last / s.price - 1) * 100) + '%');
       g += `<text class="${strong ? 'lab-strong' : ''}" x="${pad.l}" y="${top + 16}">${esc(s.name)}</text>`;
       g += `<line class="track" x1="${pad.l}" x2="${pad.l + iw}" y1="${ty}" y2="${ty}"/>`;
       g += `<circle class="dot" cx="${x(s.price)}" cy="${ty}" r="5.5"/>`;
@@ -349,8 +477,33 @@
       g += `<rect class="hit" x="0" y="${top + 2}" width="${W}" height="${rowH - 2}" data-tip="${esc(tip.join('|'))}"/>`;
     });
 
-    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Implied share price for four DCF scenarios, from $212.85 to $355.77, against a market range of $285 to $307. The table is under Valuation Data.">${g}</svg>`;
+    if (last) {
+      const top = pad.t + rowH * d.scenarios.length;
+      const ty = top + 30;
+      const lastRaw = '$' + fmtNum(last, 2);
+      g += `<text class="lab-strong" x="${pad.l}" y="${top + 16}">Last price, delayed</text>`;
+      g += `<line class="track" x1="${pad.l}" x2="${pad.l + iw}" y1="${ty}" y2="${ty}"/>`;
+      g += `<circle class="dot est" cx="${x(last)}" cy="${ty}" r="5.5"/>`;
+      g += `<text class="lab-strong" x="${x(last) + 11}" y="${ty + 4}">${esc(lastRaw)}</text>`;
+      g += `<rect class="hit" x="0" y="${top + 2}" width="${W}" height="${rowH - 2}" data-tip="${esc(['SYK last price', lastRaw + ' · ' + stamp(live.time), 'Source: ' + feed.quotes.source + ', delayed'].join('|'))}"/>`;
+    }
+
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Implied share price for four DCF scenarios, from $212.85 to $355.77, against a market range of $285 to $307 at the time of analysis${last ? ' and a last price of $' + fmtNum(last, 2) : ''}. The table is under Valuation Data.">${g}</svg>`;
+
+    $('#valLegend').innerHTML = `
+      <span><i class="round"></i>Implied share price</span>
+      <span><i class="bandkey"></i>Market price at analysis</span>
+      ${last ? '<span><i class="ring"></i>Last price, delayed</span>' : ''}`;
+    const line = $('#valLive');
+    line.hidden = !last;
+    if (last) {
+      const adv = d.scenarios.find((s) => /Advanced/.test(s.name));
+      const gap = (last / adv.price - 1) * 100;
+      line.innerHTML = `SYK last traded at <b>$${esc(fmtNum(last, 2))}</b> (${esc(stamp(live.time))}, delayed). That is <b>${esc(Math.abs(gap).toFixed(1))}% ${gap >= 0 ? 'above' : 'below'}</b> my advanced DCF value of ${esc(adv.priceRaw)}.`;
+    }
   }
+
+  const signed = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
 
   // ───────────────────────── Tooltip ─────────────────────────
   const tip = $('#tip');
@@ -426,6 +579,8 @@
       openProject(opener.dataset.open, Number(opener.dataset.tab || 0), true);
       return;
     }
+    const wt = e.target.closest('#wireTabs button');
+    if (wt) { wireTab = wt.dataset.wire; wireTouched = true; renderWire(); return; }
     const row = e.target.closest('.watch-row');
     if (row) { openProject(row.dataset.id, 0, false); return; }
     const tab = e.target.closest('.d-tabs button');
@@ -524,6 +679,8 @@
   syncNav();
   tickClock();
   setInterval(tickClock, 1000);
+  loadFeed();
+  setInterval(() => { if (!document.hidden) loadFeed(); }, 5 * 60 * 1000);
   if (byId[fromHash]) {
     requestAnimationFrame(() => $('#research').scrollIntoView({ block: 'start' }));
   }

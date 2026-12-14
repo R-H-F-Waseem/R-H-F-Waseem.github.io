@@ -20,7 +20,7 @@ from email.utils import parsedate_to_datetime
 
 USER_AGENT = "Mozilla/5.0 (compatible; site-feed-builder/1.0)"
 TIMEOUT = 15
-MAX_BYTES = 3_000_000
+MAX_BYTES = 12_000_000
 MAX_AGE = timedelta(days=7)
 MAX_NEWS = 48
 TITLE_LIMIT = 170
@@ -85,7 +85,7 @@ def entry_link(node):
     return ""
 
 
-def parse_feed(data, source, limit, now):
+def parse_feed(data, source, limit, now, skip=None):
     root = ET.fromstring(data)
     items = []
     for node in root.iter():
@@ -95,6 +95,8 @@ def parse_feed(data, source, limit, now):
         link = entry_link(node)
         when = parse_time(child_text(node, "pubdate", "published", "updated", "date"))
         if not title or not when or not re.match(r"^https?://", link):
+            continue
+        if skip and re.search(skip, title, re.I):
             continue
         if when > now + timedelta(hours=1) or now - when > MAX_AGE:
             continue
@@ -111,13 +113,14 @@ def build_news(config, previous, now):
         old.setdefault(item.get("source"), []).append(item)
     for feed in config.get("news", []):
         name, limit = feed["name"], int(feed.get("max", 6))
+        key = name if name not in status else "%s (%d)" % (name, len(status) + 1)
         try:
-            items = parse_feed(fetch(feed["url"]), name, limit, now)
-            status[name] = "ok %d" % len(items)
+            items = parse_feed(fetch(feed["url"]), name, limit, now, feed.get("skip"))
+            status[key] = "ok %d" % len(items)
         except Exception as exc:  # keep the last good items for this source
             cutoff = (now - MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
             items = [i for i in old.get(name, []) if i.get("time", "") >= cutoff][:limit]
-            status[name] = "error: %s (kept %d)" % (str(exc)[:80], len(items))
+            status[key] = "error: %s (kept %d)" % (str(exc)[:80], len(items))
         news.extend(items)
     seen, unique = set(), []
     for item in sorted(news, key=lambda x: x["time"], reverse=True):
@@ -138,7 +141,7 @@ def yahoo_quote(entry):
     prev = float(meta.get("chartPreviousClose") or meta.get("previousClose"))
     stamp = datetime.fromtimestamp(int(meta["regularMarketTime"]), timezone.utc)
     return {
-        "symbol": symbol.lstrip("^").replace("=F", "").replace("-USD", ""),
+        "symbol": symbol if re.fullmatch(r"[A-Z.]{1,6}", symbol) else entry.get("label", symbol),
         "label": entry.get("label", symbol),
         "kind": entry.get("kind", "price"),
         "price": round(price, 4),

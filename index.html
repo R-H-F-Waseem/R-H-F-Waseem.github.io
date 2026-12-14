@@ -29,9 +29,9 @@
 
 <a class="skip" href="#desk">Skip to content</a>
 
-<!-- TAPE: figures from the published work, scrolling like a quote tape -->
+<!-- TAPE: delayed market quotes, then figures from the published work -->
 <div class="tape" id="tape">
-  <span class="tape-tag" title="Every figure on this tape comes from the reports and models below. None of it is a live quote.">From my reports · not live quotes</span>
+  <span class="tape-tag" id="tapeTag" title="Every figure on this tape comes from the reports and models below.">From my reports</span>
   <div class="tape-view">
     <div class="tape-track" id="tapeTrack"></div>
   </div>
@@ -115,10 +115,13 @@
 
     <!-- WIRE -->
     <div class="side">
-      <section class="panel wire" aria-label="Research wire">
+      <section class="panel wire" aria-label="Newswire and desk notes">
         <div class="panel-head">
-          <h2>Research wire</h2>
-          <span class="panel-meta">My own headlines</span>
+          <div class="wire-tabs" id="wireTabs" role="tablist" aria-label="Wire">
+            <button type="button" role="tab" data-wire="news" aria-selected="false">Newswire</button>
+            <button type="button" role="tab" data-wire="desk" aria-selected="true">Desk notes</button>
+          </div>
+          <span class="panel-meta" id="wireMeta"></span>
         </div>
         <ol class="wire-list" id="wireList"></ol>
       </section>
@@ -323,8 +326,16 @@
 
 <footer class="foot">
   <p>© 2026 Harris Waseem</p>
-  <p class="foot-note">Figures on this site come from my own coursework, models and reports. Nothing here is live market data or investment advice.</p>
+  <p class="foot-note">Quotes are delayed and come from Yahoo Finance. Headlines belong to their publishers and link to the original article. Figures marked Desk come from my own coursework, models and reports. Nothing here is investment advice.</p>
 </footer>
+
+<!-- NEWS CRAWL: real headlines, each linking back to its publisher -->
+<div class="crawl" id="crawl" hidden>
+  <span class="crawl-tag">Newswire</span>
+  <div class="tape-view">
+    <div class="tape-track" id="crawlTrack"></div>
+  </div>
+</div>
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
 

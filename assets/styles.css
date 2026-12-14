@@ -105,6 +105,39 @@ button { font: inherit; color: inherit; }
   font-family: inherit; font-size: inherit;
 }
 .tick:hover { background: var(--panel); }
+a.tick { text-decoration: none; color: inherit; }
+.tick-desk {
+  padding: 0 5px; border: 1px solid var(--accent); border-radius: 2px;
+  font-family: var(--f-cond); font-weight: 600; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* ── News crawl (bottom) ──────────────────────────── */
+.crawl {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  height: var(--tape-h);
+  display: flex; align-items: stretch;
+  background: var(--panel-2);
+  border-top: 1px solid var(--line-strong);
+  font-size: 12.5px;
+}
+.crawl[hidden] { display: none; }
+.crawl-tag {
+  flex: none; display: flex; align-items: center; padding: 0 12px;
+  background: var(--text); color: var(--bg);
+  font-family: var(--f-cond); font-weight: 600; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.crawl:hover .tape-track, .crawl:focus-within .tape-track { animation-play-state: paused; }
+.crawl-item {
+  display: flex; align-items: center; gap: 9px; height: 100%; padding: 0 18px;
+  border-right: 1px solid var(--line); white-space: nowrap;
+  color: var(--text); text-decoration: none;
+}
+.crawl-item:hover { background: var(--panel); }
+.crawl-item:hover .crawl-hl { text-decoration: underline; text-underline-offset: 3px; }
+.crawl-src { font-family: var(--f-mono); font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.crawl-age { font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
+body.has-crawl { padding-bottom: var(--tape-h); }
 .tick-sym { font-weight: 600; color: var(--text); }
 .tick-what { color: var(--muted); }
 .tick-val { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -363,7 +396,7 @@ h1 {
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; overflow: visible; }
 .chart text { font-family: var(--f-mono); font-size: 11px; fill: var(--muted); }
-.chart .lab-strong { fill: var(--text); font-weight: 500; }
+.chart .lab-strong { fill: var(--text); font-weight: 500; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
 .chart .gridline { stroke: var(--line); stroke-width: 1; }
 .chart .axis { stroke: var(--line-strong); stroke-width: 1; }
 .chart .mark { fill: var(--series); }
@@ -376,6 +409,9 @@ h1 {
 .chart .hit:hover + .hover-rule { opacity: 1; }
 .chart .mband { fill: var(--band); }
 .chart .track { stroke: var(--line); stroke-width: 1; }
+.chart .ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.live-line { margin-top: 10px; font-size: 13.5px; color: var(--muted); max-width: 80ch; }
+.live-line b { color: var(--text); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--series); display: inline-block; }
@@ -395,17 +431,27 @@ h1 {
 .tip span { color: var(--muted); }
 
 /* Side column */
-.side { display: grid; grid-template-rows: minmax(220px, 1fr) auto; gap: 14px; }
+.side { display: grid; grid-template-rows: minmax(0, 1fr); gap: 14px; }
 .wire { display: flex; flex-direction: column; min-height: 0; }
 .wire-list { overflow-y: auto; flex: 1; }
 .wire-item { border-bottom: 1px solid var(--line); }
 .wire-item:last-child { border-bottom: 0; }
-.wire-item button {
+.wire-item > * {
   display: grid; gap: 3px; width: 100%; padding: 10px 14px; text-align: left;
-  background: none; border: 0; cursor: pointer;
+  background: none; border: 0; cursor: pointer; color: inherit; text-decoration: none;
 }
-.wire-item button:hover { background: var(--panel-2); }
-.wire-item button:hover .wire-hl { text-decoration: underline; text-underline-offset: 3px; }
+.wire-item > *:hover { background: var(--panel-2); }
+.wire-item > *:hover .wire-hl { text-decoration: underline; text-underline-offset: 3px; }
+.wire-empty { padding: 14px; color: var(--muted); font-size: 13px; }
+.wire-tabs { display: flex; align-self: stretch; gap: 2px; margin-left: -8px; }
+.wire-tabs button {
+  padding: 0 8px; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer;
+  font-family: var(--f-cond); font-weight: 600; font-size: 13px; letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--muted); white-space: nowrap;
+}
+.wire-tabs button:hover { color: var(--text); }
+.wire-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.wire-sym { text-transform: uppercase; }
 .wire-meta { display: flex; gap: 8px; align-items: center; font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
 .wire-sym { color: var(--accent); font-weight: 600; }
 .wire-hl { font-size: 13.5px; line-height: 1.35; }
@@ -494,7 +540,7 @@ h1 {
   .watch { max-height: 640px; }
   .detail { min-height: 560px; }
   .d-body { overflow: visible; }
-  .side { grid-column: 1 / -1; grid-template-rows: none; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+  .side { grid-column: 1 / -1; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); align-items: start; }
   .wire-list { max-height: 380px; }
   .watch { align-self: start; position: sticky; top: calc(var(--tape-h) + var(--bar-h) + 14px); }
 }
@@ -546,5 +592,6 @@ h1 {
   .tape-track { animation: none; }
   .tape-view { overflow-x: auto; scrollbar-width: none; }
   .tape-set[aria-hidden="true"] { display: none; }
+  .crawl .tape-view { overflow-x: auto; scrollbar-width: none; }
   .status::before { animation: none !important; }
 }
