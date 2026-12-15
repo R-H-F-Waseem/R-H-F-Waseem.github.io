@@ -1252,7 +1252,7 @@
     { key: 'markets', title: 'Markets' }
   ];
   const HEAT_FULL = 3; // a 3% move gets the strongest colour
-  function boardTile(sym) {
+  function tileState(sym) {
     const q = quoteFor(sym);
     const c = coverage[sym];
     const pct = q ? Number(q.pct) : 0;
@@ -1265,26 +1265,46 @@
     } else if (c) thesis = c.role;
     const chg = q ? (q.kind === 'yield' ? (q.change >= 0 ? '+' : '−') + Math.abs(q.change * 100).toFixed(1) + ' bp' : pctTxt(pct)) : '';
     const label = [sym, q && q.label !== q.symbol ? q.label : '', q ? fmtPx(q, q.price) + ', ' + chg + ' today' : 'no price right now',
-      q && q.ext ? (q.ext.session === 'post' ? 'after hours ' : 'pre-market ') + fmtNum(q.ext.price, 2) : '', thesis].filter(Boolean).join(', ');
-    return `<button type="button" class="tile${c ? ' has-read' : ''}" data-sheet="${esc(sym)}" style="${heat}" aria-label="${esc(label + '. Open the quote sheet.')}">
-      <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(chg)}</span></span>
-      <span class="tile-px">${q ? esc(fmtPx(q, q.price)) : '—'}</span>
-      ${thesis ? `<span class="tile-thesis">${esc(thesis)}</span>` : ''}
+      q && q.ext ? (q.ext.session === 'post' ? 'after hours ' : 'pre-market ') + fmtNum(q.ext.price, 2) : '', thesis].filter(Boolean).join(', ') + '. Open the quote sheet.';
+    return { heat, chg, px: q ? fmtPx(q, q.price) : '—', thesis, label, read: !!c };
+  }
+  function boardTile(sym) {
+    const t = tileState(sym);
+    return `<button type="button" class="tile${t.read ? ' has-read' : ''}" data-sheet="${esc(sym)}" style="${t.heat}" aria-label="${esc(t.label)}">
+      <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(t.chg)}</span></span>
+      <span class="tile-px">${esc(t.px)}</span>
+      ${t.thesis ? `<span class="tile-thesis">${esc(t.thesis)}</span>` : ''}
     </button>`;
   }
+  // The tiles are built once; after that, a price change only rewrites the text and colour that
+  // moved. They are rebuilt only when the set of symbols changes.
+  let boardKey = '';
+  const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
   function renderBoard() {
     const host = $('#boardBody');
-    const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest('#boardBody [data-sheet]');
-    const keep = focused ? focused.dataset.sheet : null;
     const markets = quotes().filter((q) => q.label === q.symbol).map((q) => q.symbol);
-    host.innerHTML = BOARD.map((b) => {
-      const syms = b.key === 'markets' ? markets : Object.keys(coverage).filter((s) => coverage[s].group === b.key);
-      if (!syms.length) return '';
-      return `<div class="board-group bg-${b.key}"><h3>${esc(b.title)}</h3><div class="tiles">${syms.map(boardTile).join('')}</div></div>`;
-    }).join('');
+    const groups = BOARD.map((b) => [b, b.key === 'markets' ? markets : Object.keys(coverage).filter((s) => coverage[s].group === b.key)]).filter((g) => g[1].length);
+    const key = groups.map((g) => g[0].key + ':' + g[1].map((sym) => sym + (tileState(sym).thesis ? '+' : '')).join(',')).join('|');
+    if (key !== boardKey) {
+      boardKey = key;
+      const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest('#boardBody [data-sheet]');
+      const keep = focused ? focused.dataset.sheet : null;
+      host.innerHTML = groups.map(([b, syms]) => `<div class="board-group bg-${b.key}"><h3>${esc(b.title)}</h3><div class="tiles">${syms.map(boardTile).join('')}</div></div>`).join('');
+      if (keep) { const el = host.querySelector('[data-sheet="' + CSS.escape(keep) + '"]'); if (el) el.focus({ preventScroll: true }); }
+    } else {
+      host.querySelectorAll('.tile').forEach((el) => {
+        const t = tileState(el.dataset.sheet);
+        if (el.getAttribute('style') !== t.heat) el.setAttribute('style', t.heat);
+        if (el.getAttribute('aria-label') !== t.label) el.setAttribute('aria-label', t.label);
+        setText(el.querySelector('.tile-chg'), t.chg);
+        setText(el.querySelector('.tile-px'), t.px);
+        setText(el.querySelector('.tile-thesis'), t.thesis);
+      });
+    }
     const list = quotes();
-    $('#boardMeta').innerHTML = list.length ? '<span class="bm-scale">Day change, full colour at ±' + HEAT_FULL + '% · </span>' + esc(stamp(list.map((q) => q.time).sort().pop())) : 'Prices not available right now';
-    if (keep) { const el = host.querySelector('[data-sheet="' + CSS.escape(keep) + '"]'); if (el) el.focus({ preventScroll: true }); }
+    const meta = list.length ? '<span class="bm-scale">Day change, full colour at ±' + HEAT_FULL + '% · </span>' + esc(stamp(list.map((q) => q.time).sort().pop())) : 'Prices not available right now';
+    const metaEl = $('#boardMeta');
+    if (metaEl.innerHTML !== meta) metaEl.innerHTML = meta;
   }
 
   // ───────────────────────── Command line ─────────────────────────
