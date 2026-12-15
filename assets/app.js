@@ -205,6 +205,7 @@
     fillRibbon('quoteRibbon', rows, [34, 41, 29]);
     fillRow($('#miniRibbon .rtrack'), mini, 45);
     syncStale();
+    renderBoard();
   }
 
   // During market hours, a quote feed older than this is called stale rather than delayed.
@@ -308,6 +309,11 @@
     });
     if (syms.includes('SYK') && redrawCharts) redrawCharts();
     syncStale();
+    renderBoard();
+    if (sheet.open && syms.includes(sh.sym)) {
+      paintSheetQuote();
+      if (sh.range === '1d' && sh.hover < 0) drawSheetChart();
+    }
   }
 
   // However often the tab is shown or the ribbon toggled, each address is asked at most this often.
@@ -843,6 +849,567 @@
 
   const signed = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
 
+  // ───────────────────────── Quote sheet ─────────────────────────
+  // Click a quote (ribbon, board or command line) for its chart, stats, headlines and, for names I
+  // have worked on, my own read and price levels. Ctrl- or Cmd-click a ribbon quote for Yahoo.
+  const sheet = $('#sheet');
+  const RANGE_LIST = [['1d', '1D'], ['5d', '5D'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1Y']];
+  const CHART_TTL = { '1d': 60 * 1000, '5d': 5 * 60 * 1000, '1mo': 15 * 60 * 1000, '6mo': 60 * 60 * 1000, '1y': 60 * 60 * 1000 };
+  const chartCache = new Map();
+  const sh = { sym: null, range: '1d', data: null, err: false, hover: -1, opener: null, timer: 0, seq: 0 };
+  // Words that tie a headline to a symbol. Tickers match in capitals only.
+  const NEWS_WORDS = {
+    SYK: ['Stryker'], JNJ: ['Johnson & Johnson', 'J&J'], ABT: ['Abbott'], BSX: ['Boston Scientific'],
+    EW: ['Edwards Lifesciences'], PYPL: ['PayPal'], UBER: ['Uber'],
+    'S&P 500': ['S&P 500', 'S&P', 'Wall Street', 'stocks'], Nasdaq: ['Nasdaq', 'tech stocks'], Dow: ['Dow'],
+    'Russell 2000': ['Russell', 'small caps', 'small-cap'], VIX: ['VIX', 'volatility'],
+    'US 10Y': ['Treasury', 'Treasuries', 'yields', 'bond'], Gold: ['gold'], 'WTI crude': ['oil', 'crude', 'OPEC'],
+    Bitcoin: ['Bitcoin', 'BTC', 'crypto']
+  };
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function newsFor(sym) {
+    const words = (NEWS_WORDS[sym] || []).map((w) => new RegExp('(^|[^A-Za-z])' + reEsc(w) + '($|[^A-Za-z])', 'i'));
+    if (/^[A-Z]{1,5}$/.test(sym)) words.push(new RegExp('(^|[^A-Za-z])' + sym + '($|[^A-Za-z])'));
+    return news().filter((n) => words.some((re) => re.test(n.title))).slice(0, 6);
+  }
+
+  const known = () => {
+    const syms = quotes().map((q) => q.symbol);
+    Object.keys(coverage).forEach((s) => { if (!syms.includes(s)) syms.push(s); });
+    return syms;
+  };
+  const fmtPx = (q, v) => (q && q.kind === 'yield' ? fmtNum(v, 3) + '%' : fmtNum(v, 2));
+  const pctTxt = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
+  function fmtVol(v) {
+    if (!(v > 0)) return '';
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+    if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+    if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+    return String(v);
+  }
+  const nyTime = (sec, opts) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'America/New_York' }, opts)).format(new Date(sec * 1000));
+
+  function openSheet(sym, opener) {
+    if (!known().includes(sym)) return;
+    if (cmd.open) cmd.close();
+    sh.sym = sym;
+    sh.hover = -1;
+    sh.opener = opener || document.activeElement;
+    renderSheet();
+    if (!sheet.open) sheet.showModal();
+    $('.sh-close', sheet).focus();
+    loadChart();
+  }
+
+  function renderSheet() {
+    const q = quoteFor(sh.sym);
+    const c = coverage[sh.sym];
+    const name = q && q.label !== q.symbol ? q.label : '';
+    const links = c ? c.links.map((l) => `<button type="button" class="btn btn-sm" data-open="${esc(l.open)}" data-tab="${l.tab || 0}">${esc(l.label)}</button>`).join('') : '';
+    const heads = newsFor(sh.sym);
+    $('#sheetIn').innerHTML = `
+      <header class="sh-head">
+        <div class="sh-id">
+          <h2 class="sh-sym" id="sheetSym">${esc(sh.sym)}</h2>
+          <span class="sh-name" id="shName">${esc(name)}</span>
+        </div>
+        <button type="button" class="sh-close" aria-label="Close the quote sheet">
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+      </header>
+      <div class="sh-quote" id="shQuote"></div>
+      <div class="sh-chartbox">
+        <div class="sh-bar">
+          <p class="sh-readout" id="shReadout" aria-live="polite"></p>
+          <div class="seg sh-ranges" role="group" aria-label="Chart range">
+            ${RANGE_LIST.map(([r, t]) => `<button type="button" data-range="${r}" aria-pressed="${r === sh.range}"${r === sh.range ? ' class="on"' : ''}>${t}</button>`).join('')}
+          </div>
+        </div>
+        <div class="sh-chart chart" id="shChart" tabindex="0" aria-describedby="shReadout"></div>
+        <div class="legend sh-legend" id="shLegend"></div>
+      </div>
+      <dl class="sh-stats" id="shStats"></dl>
+      ${c ? `
+      <section class="sh-read" aria-labelledby="shReadH">
+        <div class="sh-read-head"><h3 id="shReadH">My read</h3><span class="sh-role">${esc(c.role)}</span></div>
+        <p>${esc(c.read)}</p>
+        <p class="sh-vs" id="shVs" hidden></p>
+        ${links ? `<div class="sh-links">${links}</div>` : ''}
+      </section>` : ''}
+      <section class="sh-news" aria-labelledby="shNewsH">
+        <h3 id="shNewsH">In the wire</h3>
+        ${heads.length ? `<ul>${heads.map((n) => `<li><a href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span> ${esc(n.title)} <span class="news-age">${esc(ago(n.time))}</span></a></li>`).join('')}</ul>`
+          : `<p class="sh-empty">Nothing on ${esc(sh.sym)} in the current headlines.</p>`}
+      </section>
+      <footer class="sh-foot">
+        ${q && q.link ? `<a class="mono-link" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer">Full quote on ${q.live ? 'Coinbase' : 'Yahoo Finance'} ↗</a>` : ''}
+        <span id="shSrc"></span>
+      </footer>`;
+    paintSheetQuote();
+    drawSheetChart();
+  }
+
+  function paintSheetQuote() {
+    const q = quoteFor(sh.sym);
+    const box = $('#shQuote');
+    if (!box) return;
+    if (!q) {
+      box.innerHTML = '<p class="sh-empty">Prices are not available right now.</p>';
+      return;
+    }
+    const up = Number(q.change) >= 0;
+    const chg = q.kind === 'yield' ? (up ? '+' : '−') + Math.abs(q.change * 100).toFixed(1) + ' bp' : (up ? '+' : '−') + fmtNum(Math.abs(q.change), 2) + ' (' + pctTxt(q.pct) + ')';
+    const when = q.live ? 'Live on Coinbase · change over 24 hours' : (q.ext ? 'Close' : 'Last') + ' · ' + stamp(q.time) + (relayFresh() ? '' : ' · delayed');
+    let ext = '';
+    if (q.ext && !q.live) {
+      const eu = Number(q.ext.change) >= 0;
+      ext = `<p class="sh-ext"><span class="tick-ext">${EXT_BADGE[q.ext.session] || ''}</span> <b>${esc(fmtNum(q.ext.price, 2))}</b> <span class="chg ${eu ? 'up' : 'down'}">${esc(pctTxt(q.ext.pct))}</span> <span class="sh-when">${esc(stamp(q.ext.time))}</span></p>`;
+    }
+    box.innerHTML = `
+      <p class="sh-px"><b>${esc(fmtPx(q, q.price))}</b> <span class="chg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${esc(chg)}</span></p>
+      <p class="sh-when">${esc(when)}</p>${ext}`;
+    const c = coverage[sh.sym];
+    const vs = $('#shVs');
+    if (c && c.anchor && vs) {
+      const px = shownPrice(q);
+      const gap = (px / c.anchor.price - 1) * 100;
+      vs.hidden = false;
+      vs.innerHTML = `At <b>${esc(fmtNum(px, 2))}</b>, ${esc(sh.sym)} is <b class="${gap >= 0 ? 'above' : 'below'}">${esc(Math.abs(gap).toFixed(1))}% ${gap >= 0 ? 'above' : 'below'}</b> ${esc(c.anchor.label)} of $${esc(fmtNum(c.anchor.price, 2))}.`;
+    }
+  }
+
+  function loadChart() {
+    clearTimeout(sh.timer);
+    const key = sh.sym + '|' + sh.range;
+    const hit = chartCache.get(key);
+    const seq = ++sh.seq;
+    sh.err = false;
+    if (hit && Date.now() - hit.at < CHART_TTL[sh.range]) {
+      sh.data = hit.data;
+      drawSheetChart();
+      scheduleChart();
+      return;
+    }
+    sh.data = hit ? hit.data : null;
+    drawSheetChart();
+    if (!RELAY) { sh.err = true; drawSheetChart(); return; }
+    fetch(RELAY + '/chart?s=' + encodeURIComponent(sh.sym) + '&r=' + sh.range, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((d) => {
+        if (!d || !Array.isArray(d.points) || !d.points.length) throw new Error('empty');
+        chartCache.set(key, { at: Date.now(), data: d });
+        if (seq !== sh.seq) return;
+        sh.data = d;
+      })
+      .catch(() => { if (seq === sh.seq && !sh.data) sh.err = true; })
+      .finally(() => {
+        if (seq !== sh.seq || !sheet.open) return;
+        drawSheetChart();
+        scheduleChart();
+      });
+  }
+
+  // While the sheet is open, the one-day chart refreshes every minute during the session.
+  function scheduleChart() {
+    clearTimeout(sh.timer);
+    if (sh.range === '1d' && sheet.open && $('#session').dataset.state === 'open') {
+      sh.timer = setTimeout(() => { if (!document.hidden && sheet.open) loadChart(); else scheduleChart(); }, CHART_TTL['1d']);
+    }
+  }
+
+  function chartModel() {
+    const d = sh.data;
+    if (!d || d.symbol !== sh.sym || d.range !== sh.range) return null;
+    const q = quoteFor(sh.sym);
+    const pts = d.points.slice();
+    // The live or relay price extends the one-day line between chart refreshes.
+    if (sh.range === '1d' && q && !q.ext) {
+      const t = Math.floor(Date.parse(q.time) / 1000);
+      const last = pts[pts.length - 1][0];
+      if (t > last && (!d.session || t <= d.session.end + 60 || q.live)) pts.push([t, Number(q.price)]);
+    }
+    const base = sh.range === '1d' ? d.prevClose || d.base || pts[0][1] : d.base || pts[0][1];
+    return { d, q, pts, base, timeX: sh.range === '1d' };
+  }
+
+  function drawSheetChart() {
+    const host = $('#shChart');
+    if (!host) return;
+    const m = chartModel();
+    const readout = $('#shReadout');
+    const src = $('#shSrc');
+    if (!m) {
+      host.innerHTML = `<div class="sh-wait">${sh.err ? 'The chart is not available right now.' : 'Loading the chart…'}</div>`;
+      readout.textContent = '';
+      $('#shLegend').innerHTML = '';
+      paintStats(null);
+      return;
+    }
+    const { d, q, pts, base, timeX } = m;
+    const c = coverage[sh.sym];
+    const W = Math.max(260, host.clientWidth);
+    const H = window.matchMedia('(max-width: 760px)').matches ? 190 : 230;
+    const pad = { l: 8, r: 58, t: 14, b: 24 };
+    const iw = W - pad.l - pad.r;
+    const ih = H - pad.t - pad.b;
+    const n = pts.length;
+    const t0 = timeX && d.session ? Math.min(d.session.start, pts[0][0]) : pts[0][0];
+    const t1 = timeX && d.session ? Math.max(d.session.end, pts[n - 1][0]) : pts[n - 1][0];
+    const xAt = (i) => (timeX ? pad.l + ((pts[i][0] - t0) / Math.max(1, t1 - t0)) * iw : pad.l + (n > 1 ? (i / (n - 1)) * iw : iw / 2));
+    const last = pts[n - 1][1];
+
+    // Levels near the price share the scale; far ones get an arrow at the edge instead.
+    const vals = pts.map((p) => p[1]);
+    if (sh.range === '1d') vals.push(base);
+    const levels = (c && c.levels) || [];
+    const inLevels = levels.filter((l) => Math.abs(l.price / last - 1) <= 0.3);
+    inLevels.forEach((l) => vals.push(l.price));
+    let lo = Math.min.apply(null, vals);
+    let hi = Math.max.apply(null, vals);
+    const span = hi - lo || Math.abs(hi) * 0.01 || 1;
+    lo -= span * 0.08;
+    hi += span * 0.08;
+    const y = (v) => pad.t + ih - ((v - lo) / (hi - lo)) * ih;
+    const step = niceStep((hi - lo) / 4);
+    const fmtAxis = (v) => (step < 1 ? v.toFixed(2) : step < 10 ? v.toFixed(1) : fmtNum(v, 0));
+
+    let g = '';
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      g += `<line class="gridline" x1="${pad.l}" x2="${pad.l + iw}" y1="${y(v)}" y2="${y(v)}"/>`;
+      g += `<text x="${W - 4}" y="${y(v) + 4}" text-anchor="end">${esc(fmtAxis(v))}</text>`;
+    }
+    // Time labels.
+    const ticks = [];
+    if (timeX) {
+      const hours = (t1 - t0) / 3600;
+      const every = hours > 12 ? 4 : hours > 7 ? 2 : 1;
+      for (let t = Math.ceil(t0 / 3600) * 3600; t <= t1; t += 3600) {
+        const h = Number(nyTime(t, { hour: 'numeric', hourCycle: 'h23' }));
+        if (h % every === 0) ticks.push([pad.l + ((t - t0) / Math.max(1, t1 - t0)) * iw, nyTime(t, { hour: 'numeric' })]);
+      }
+    } else {
+      const key = (t) => (sh.range === '5d' ? nyTime(t, { day: 'numeric' }) : sh.range === '1mo' ? nyTime(t, { day: 'numeric' }) : nyTime(t, { month: 'numeric' }));
+      const fmt = sh.range === '5d' ? { weekday: 'short' } : sh.range === '1mo' ? { month: 'short', day: 'numeric' } : { month: 'short' };
+      const marks = [];
+      for (let i = 1; i < n; i++) if (key(pts[i][0]) !== key(pts[i - 1][0])) marks.push(i);
+      let keep = marks;
+      if (sh.range === '1mo') keep = marks.filter((_, k) => k % 5 === 0);
+      if (sh.range === '1y') keep = marks.filter((_, k) => k % 2 === 1);
+      keep.forEach((i) => ticks.push([xAt(i), nyTime(pts[i][0], fmt)]));
+    }
+    ticks.forEach(([x, t]) => {
+      if (x < pad.l + 14 || x > pad.l + iw - 14) return;
+      g += `<text x="${x}" y="${H - 6}" text-anchor="middle">${esc(t)}</text>`;
+    });
+    g += `<line class="axis" x1="${pad.l}" x2="${pad.l + iw}" y1="${pad.t + ih}" y2="${pad.t + ih}"/>`;
+
+    // When I did the work, shaded, if it falls in this range.
+    let shade = '';
+    if (c && c.span && !timeX) {
+      const from = Date.parse(c.span.from + 'T00:00:00Z') / 1000;
+      const to = Date.parse(c.span.to + 'T23:59:59Z') / 1000;
+      const inside = pts.map((p, i) => (p[0] >= from && p[0] <= to ? i : -1)).filter((i) => i >= 0);
+      if (inside.length) {
+        const a = xAt(inside[0]);
+        const b = xAt(inside[inside.length - 1]);
+        shade = `<rect class="sh-span" x="${a}" y="${pad.t}" width="${Math.max(2, b - a)}" height="${ih}"/>`;
+        shade += `<text class="sh-span-lab" x="${Math.min(a + 4, pad.l + iw - 4)}" y="${pad.t + 11}"${a + 4 > pad.l + iw - 120 ? ' text-anchor="end"' : ''}>${esc(c.span.label)}</text>`;
+      }
+    }
+
+    const up = last >= base;
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + xAt(i).toFixed(1) + ',' + y(p[1]).toFixed(1)).join('');
+    const area = line + `L${xAt(n - 1).toFixed(1)},${pad.t + ih}L${xAt(0).toFixed(1)},${pad.t + ih}Z`;
+    let marks = `<path class="sh-area ${up ? 'up' : 'down'}" d="${area}"/><path class="sh-line ${up ? 'up' : 'down'}" d="${line}"/>`;
+    if (sh.range === '1d') {
+      marks += `<line class="ref" x1="${pad.l}" x2="${pad.l + iw}" y1="${y(base)}" y2="${y(base)}"/>`;
+    }
+    // My price levels.
+    // Labels sit above their line; one that would collide with the label above goes below its line.
+    let lv = '';
+    let prevLab = -Infinity;
+    inLevels.slice().sort((a, b) => b.price - a.price).forEach((l) => {
+      const ly = y(l.price);
+      const labY = ly - 5 - prevLab < 13 ? ly + 14 : ly - 5;
+      prevLab = labY;
+      lv += `<line class="sh-level" x1="${pad.l}" x2="${pad.l + iw}" y1="${ly}" y2="${ly}"/>`;
+      lv += `<text class="sh-level-lab" x="${pad.l + 4}" y="${labY}">${esc(l.label)} ${esc(fmtNum(l.price, 2))}</text>`;
+    });
+    levels.forEach((l) => {
+      if (!inLevels.includes(l)) {
+        const above = l.price > last;
+        lv += `<text class="sh-level-lab" x="${pad.l + 4}" y="${above ? pad.t + 24 : pad.t + ih - 8}">${above ? '↑' : '↓'} ${esc(l.label)} ${esc(fmtNum(l.price, 2))}, ${esc(Math.abs((l.price / last - 1) * 100).toFixed(0))}% ${above ? 'above' : 'below'}</text>`;
+      }
+    });
+    const lx = xAt(n - 1);
+    marks += `<circle class="sh-last ${up ? 'up' : 'down'}" cx="${lx}" cy="${y(last)}" r="3.5"/>`;
+    const cross = `<g class="sh-cross" id="shCross" hidden><line x1="0" x2="0" y1="${pad.t}" y2="${pad.t + ih}"/><circle r="4" cx="0" cy="0"/></g>`;
+    const label = `${sh.sym}, ${RANGE_LIST.find((r) => r[0] === sh.range)[1]}: ${fmtPx(q, pts[0][1])} to ${fmtPx(q, last)}, ${pctTxt((last / base - 1) * 100)}` +
+      (levels.length ? '. ' + levels.map((l) => l.label + ' ' + fmtNum(l.price, 2)).join('; ') : '') + '. Arrow keys step through the points.';
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(label)}">${shade}${g}<g pointer-events="none">${marks}${lv}${cross}</g><rect class="hit" x="${pad.l}" y="${pad.t}" width="${iw}" height="${ih}" id="shHit"/></svg>`;
+
+    const legend = [];
+    if (sh.range === '1d') legend.push('<span><i class="mkey dash"></i>Previous close</span>');
+    if (levels.length) legend.push('<span><i class="mkey level"></i>My price levels</span>');
+    if (shade) legend.push('<span><i class="sq span"></i>When I did the work</span>');
+    $('#shLegend').innerHTML = legend.join('');
+
+    const point = (i) => {
+      const p = pts[i];
+      const when = timeX || sh.range === '5d' || sh.range === '1mo'
+        ? nyTime(p[0], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'
+        : nyTime(p[0], { month: 'short', day: 'numeric', year: 'numeric' });
+      return `${when} · ${fmtPx(q, p[1])} · ${pctTxt((p[1] / base - 1) * 100)} ${sh.range === '1d' ? 'from the previous close' : 'over the range'}`;
+    };
+    const rest = `${RANGE_LIST.find((r) => r[0] === sh.range)[1]} ${pctTxt((last / base - 1) * 100)} · ${sh.range === '1d' ? 'previous close' : 'range start'} ${fmtPx(q, base)}`;
+    const show = (i) => {
+      const crossEl = $('#shCross');
+      if (i < 0 || i >= n) {
+        crossEl.setAttribute('hidden', '');
+        readout.textContent = rest;
+        return;
+      }
+      crossEl.removeAttribute('hidden');
+      crossEl.setAttribute('transform', `translate(${xAt(i)},0)`);
+      crossEl.querySelector('circle').setAttribute('cy', y(pts[i][1]));
+      readout.textContent = point(i);
+    };
+    const nearest = (px) => {
+      let best = 0;
+      for (let i = 1; i < n; i++) if (Math.abs(xAt(i) - px) < Math.abs(xAt(best) - px)) best = i;
+      return best;
+    };
+    const hit = $('#shHit');
+    const fromEvent = (e) => {
+      const r = hit.getBoundingClientRect();
+      return pad.l + ((e.clientX - r.left) / r.width) * iw;
+    };
+    hit.addEventListener('pointermove', (e) => { sh.hover = nearest(fromEvent(e)); show(sh.hover); });
+    hit.addEventListener('pointerdown', (e) => { sh.hover = nearest(fromEvent(e)); show(sh.hover); });
+    hit.addEventListener('pointerleave', () => { sh.hover = -1; show(-1); });
+    host.onkeydown = (e) => {
+      const keys = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 };
+      if (!(e.key in keys)) return;
+      e.preventDefault();
+      sh.hover = Math.max(0, Math.min(n - 1, (sh.hover < 0 ? n - 1 : sh.hover) + keys[e.key]));
+      show(sh.hover);
+    };
+    host.onblur = () => { sh.hover = -1; show(-1); };
+    show(sh.hover < n ? sh.hover : -1);
+    if (src) src.textContent = d.source + ' · ' + d.interval + ' bars · ' + stamp(d.generated);
+    paintStats(m);
+  }
+
+  function paintStats(m) {
+    const box = $('#shStats');
+    if (!box) return;
+    const q = quoteFor(sh.sym);
+    const d = m && m.d;
+    const rows = [];
+    const px = (v) => fmtPx(q, v);
+    if (d) {
+      const nm = d.name && d.name.toUpperCase() !== sh.sym.toUpperCase() ? d.name : q && q.label !== q.symbol ? q.label : '';
+      $('#shName').textContent = [nm, d.exchange].filter(Boolean).join(' · ');
+    }
+    if (q && q.prev) rows.push(['Previous close', px(q.prev)]);
+    if (d && d.dayLow && d.dayHigh) rows.push(["Day's range", px(d.dayLow) + ' – ' + px(d.dayHigh)]);
+    if (d && d.yearLow && d.yearHigh) rows.push(['52-week range', px(d.yearLow) + ' – ' + px(d.yearHigh)]);
+    if (d && d.volume) rows.push(['Volume', fmtVol(d.volume)]);
+    if (m) rows.push([RANGE_LIST.find((r) => r[0] === sh.range)[1] + ' change', pctTxt((m.pts[m.pts.length - 1][1] / m.base - 1) * 100)]);
+    box.innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+  }
+
+  sheet.addEventListener('click', (e) => {
+    if (e.target === sheet || e.target.closest('.sh-close')) { sheet.close(); return; }
+    const r = e.target.closest('[data-range]');
+    if (r && r.dataset.range !== sh.range) {
+      sh.range = r.dataset.range;
+      sh.hover = -1;
+      $$('.sh-ranges button', sheet).forEach((b) => { const onNow = b === r; b.classList.toggle('on', onNow); b.setAttribute('aria-pressed', String(onNow)); });
+      loadChart();
+    }
+  });
+  sheet.addEventListener('close', () => {
+    clearTimeout(sh.timer);
+    sh.seq++;
+    const back = sh.opener;
+    sh.opener = null;
+    if (back && back.isConnected && !back.closest('[aria-hidden="true"]') && typeof back.focus === 'function') back.focus({ preventScroll: true });
+  });
+  let sheetWidth = 0;
+  window.addEventListener('resize', () => {
+    if (!sheet.open || sheet.clientWidth === sheetWidth) return;
+    sheetWidth = sheet.clientWidth;
+    drawSheetChart();
+  });
+
+  // ───────────────────────── Thesis board ─────────────────────────
+  // The names I have worked on, coloured by today's move, each with where it stands against my
+  // own numbers. Equal tiles: this is about my calls, not market size.
+  const BOARD = [
+    { key: 'stryker', title: 'Stryker and the peers in my DCF' },
+    { key: 'traded', title: 'Traded in my simulated book' },
+    { key: 'markets', title: 'Markets' }
+  ];
+  const HEAT_FULL = 3; // a 3% move gets the strongest colour
+  function tileState(sym) {
+    const q = quoteFor(sym);
+    const c = coverage[sym];
+    const pct = q ? Number(q.pct) : 0;
+    const strength = q ? Math.min(1, Math.abs(pct) / HEAT_FULL) : 0;
+    const heat = q && Math.abs(pct) >= 0.01 ? `--heat:${Math.round(8 + strength * 47)}%;--heat-c:var(--${pct >= 0 ? 'up' : 'down'})` : '--heat:0%;--heat-c:var(--panel-2)';
+    let thesis = '';
+    if (c && c.anchor && q) {
+      const gap = (shownPrice(q) / c.anchor.price - 1) * 100;
+      thesis = `${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)}% vs ${c.anchor.label}`;
+    } else if (c) thesis = c.role;
+    const chg = q ? (q.kind === 'yield' ? (q.change >= 0 ? '+' : '−') + Math.abs(q.change * 100).toFixed(1) + ' bp' : pctTxt(pct)) : '';
+    const label = [sym, q && q.label !== q.symbol ? q.label : '', q ? fmtPx(q, q.price) + ', ' + chg + ' today' : 'no price right now',
+      q && q.ext ? (q.ext.session === 'post' ? 'after hours ' : 'pre-market ') + fmtNum(q.ext.price, 2) : '', thesis].filter(Boolean).join(', ') + '. Open the quote sheet.';
+    return { heat, chg, px: q ? fmtPx(q, q.price) : '—', thesis, label, read: !!c };
+  }
+  function boardTile(sym) {
+    const t = tileState(sym);
+    return `<button type="button" class="tile${t.read ? ' has-read' : ''}" data-sheet="${esc(sym)}" style="${t.heat}" aria-label="${esc(t.label)}">
+      <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(t.chg)}</span></span>
+      <span class="tile-px">${esc(t.px)}</span>
+      ${t.thesis ? `<span class="tile-thesis">${esc(t.thesis)}</span>` : ''}
+    </button>`;
+  }
+  // The tiles are built once; after that, a price change only rewrites the text and colour that
+  // moved. They are rebuilt only when the set of symbols changes.
+  let boardKey = '';
+  const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  function renderBoard() {
+    const host = $('#boardBody');
+    const markets = quotes().filter((q) => q.label === q.symbol).map((q) => q.symbol);
+    const groups = BOARD.map((b) => [b, b.key === 'markets' ? markets : Object.keys(coverage).filter((s) => coverage[s].group === b.key)]).filter((g) => g[1].length);
+    const key = groups.map((g) => g[0].key + ':' + g[1].map((sym) => sym + (tileState(sym).thesis ? '+' : '')).join(',')).join('|');
+    if (key !== boardKey) {
+      boardKey = key;
+      const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest('#boardBody [data-sheet]');
+      const keep = focused ? focused.dataset.sheet : null;
+      host.innerHTML = groups.map(([b, syms]) => `<div class="board-group bg-${b.key}"><h3>${esc(b.title)}</h3><div class="tiles">${syms.map(boardTile).join('')}</div></div>`).join('');
+      if (keep) { const el = host.querySelector('[data-sheet="' + CSS.escape(keep) + '"]'); if (el) el.focus({ preventScroll: true }); }
+    } else {
+      host.querySelectorAll('.tile').forEach((el) => {
+        const t = tileState(el.dataset.sheet);
+        if (el.getAttribute('style') !== t.heat) el.setAttribute('style', t.heat);
+        if (el.getAttribute('aria-label') !== t.label) el.setAttribute('aria-label', t.label);
+        setText(el.querySelector('.tile-chg'), t.chg);
+        setText(el.querySelector('.tile-px'), t.px);
+        setText(el.querySelector('.tile-thesis'), t.thesis);
+      });
+    }
+    const list = quotes();
+    const meta = list.length ? '<span class="bm-scale">Day change, full colour at ±' + HEAT_FULL + '% · </span>' + esc(stamp(list.map((q) => q.time).sort().pop())) : 'Prices not available right now';
+    const metaEl = $('#boardMeta');
+    if (metaEl.innerHTML !== meta) metaEl.innerHTML = meta;
+  }
+
+  // ───────────────────────── Command line ─────────────────────────
+  // Press / (or Ctrl+K) anywhere: a ticker opens its quote sheet, a research code opens the work,
+  // and a few words of my own run the page.
+  const cmd = $('#cmd');
+  const cmdInput = $('#cmdInput');
+  const cmdList = $('#cmdList');
+  let cmdHits = [];
+  let cmdAt = 0;
+  let cmdOpener = null;
+  const goTo = (id) => () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth', block: 'start' }); };
+  function cmdItems() {
+    const dark = document.documentElement.getAttribute('data-theme') !== 'light';
+    const items = [];
+    known().forEach((s) => {
+      const q = quoteFor(s);
+      const c = coverage[s];
+      items.push({ code: s, name: (q && q.label !== q.symbol ? q.label : c ? '' : 'Market') + (c ? (q && q.label !== q.symbol ? ' · ' : '') + c.role : ''), kind: 'Quote', words: NEWS_WORDS[s] || [], run: () => openSheet(s, cmdOpener) });
+    });
+    projects.forEach((p) => items.push({ code: p.sym, name: p.short, kind: 'Research', words: p.tags, run: () => openProject(p.id, 0, true) }));
+    [['DESK', 'Back to the top', 'desk'], ['BOARD', 'Thesis board', 'board'], ['RESEARCH', 'Watchlist and detail', 'research'],
+      ['PROFILE', 'About me and coverage', 'profile'], ['RESUME', 'Experience and education', 'resume'], ['CONTACT', 'Write to me', 'contact']]
+      .forEach(([code, name, id]) => items.push({ code, name, kind: 'Go to', words: [], run: goTo(id) }));
+    items.push({ code: dark ? 'LIGHT' : 'DARK', name: 'Switch to the ' + (dark ? 'light' : 'dark') + ' theme', kind: 'Page', words: ['theme'], run: () => $('#themeBtn').click() });
+    items.push({ code: 'QUOTES', name: (on.quotes ? 'Hide and pause' : 'Show') + ' the quote ribbon', kind: 'Page', words: ['ribbon', 'pause'], run: () => setRibbon('quotes', !on.quotes) });
+    items.push({ code: 'NEWS', name: (on.news ? 'Hide and pause' : 'Show') + ' the headlines', kind: 'Page', words: ['ribbon', 'pause', 'headlines'], run: () => setRibbon('news', !on.news) });
+    items.push({ code: 'CV', name: 'Download my resume (PDF)', kind: 'File', words: ['resume', 'pdf'], run: () => { const a = $('.topbar-right a[download]'); if (a) a.click(); } });
+    items.push({ code: 'MAIL', name: 'Copy my email address', kind: 'Page', words: ['email', 'contact'], run: () => { goTo('profile')(); $('#copyEmailBtn').click(); } });
+    return items;
+  }
+  function score(it, q) {
+    const code = it.code.toUpperCase();
+    const Q = q.toUpperCase();
+    if (code === Q) return 100;
+    if (code.startsWith(Q)) return 80 - code.length;
+    const words = [it.name].concat(it.words).join(' ').toUpperCase();
+    if (new RegExp('(^|[^A-Z0-9])' + reEsc(Q)).test(words)) return 50;
+    if (Q.length > 1 && code.includes(Q)) return 40;
+    if (Q.length > 2 && words.includes(Q)) return 30;
+    return 0;
+  }
+  function renderCmd() {
+    const q = cmdInput.value.trim();
+    const all = cmdItems();
+    cmdHits = q ? all.map((it) => [score(it, q), it]).filter((x) => x[0] > 0).sort((a, b) => b[0] - a[0]).map((x) => x[1]).slice(0, 9) : all;
+    cmdAt = Math.min(cmdAt, Math.max(0, cmdHits.length - 1));
+    cmdList.innerHTML = cmdHits.length
+      ? cmdHits.map((it, i) => `<li role="option" id="cmdOpt${i}" data-i="${i}" aria-selected="${i === cmdAt}"><span class="cmd-code">${esc(it.code)}</span><span class="cmd-name">${esc(it.name)}</span><span class="cmd-kind">${esc(it.kind)}</span></li>`).join('')
+      : `<li class="cmd-none" role="presentation">No match for “${esc(q)}”. Try a ticker such as SYK, or RESUME.</li>`;
+    cmdInput.setAttribute('aria-activedescendant', cmdHits.length ? 'cmdOpt' + cmdAt : '');
+    const sel = $('#cmdOpt' + cmdAt);
+    if (sel) sel.scrollIntoView({ block: 'nearest' });
+  }
+  function openCmd(opener) {
+    if (sheet.open) sheet.close();
+    cmdOpener = opener || document.activeElement;
+    cmdInput.value = '';
+    cmdAt = 0;
+    renderCmd();
+    if (!cmd.open) cmd.showModal();
+    cmdInput.focus();
+  }
+  function runCmd(i) {
+    const it = cmdHits[i];
+    if (!it) return;
+    const back = cmdOpener;
+    cmd.close();
+    cmdOpener = back;
+    it.run();
+  }
+  cmdInput.addEventListener('input', () => { cmdAt = 0; renderCmd(); });
+  cmdInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!cmdHits.length) return;
+      cmdAt = (cmdAt + (e.key === 'ArrowDown' ? 1 : cmdHits.length - 1)) % cmdHits.length;
+      renderCmd();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      runCmd(cmdAt);
+    }
+  });
+  cmdList.addEventListener('click', (e) => {
+    const li = e.target.closest('[data-i]');
+    if (li) runCmd(Number(li.dataset.i));
+  });
+  cmd.addEventListener('click', (e) => { if (e.target === cmd) cmd.close(); });
+  cmd.addEventListener('close', () => {
+    const back = cmdOpener;
+    cmdOpener = null;
+    if (back && back.isConnected && !sheet.open && typeof back.focus === 'function') back.focus({ preventScroll: true });
+  });
+  $('#cmdBtn').addEventListener('click', (e) => openCmd(e.currentTarget));
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      e.preventDefault();
+      if (cmd.open) cmd.close(); else openCmd();
+    } else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !cmd.open) {
+      e.preventDefault();
+      openCmd();
+    }
+  });
+
   // ───────────────────────── Tooltip ─────────────────────────
   const tip = $('#tip');
   function showTip(el, x, y) {
@@ -912,8 +1479,18 @@
 
   // ───────────────────────── Clicks ─────────────────────────
   document.addEventListener('click', (e) => {
+    // A plain click on a ribbon quote opens its sheet; Ctrl, Cmd, Shift or middle click still follow the link.
+    const qt = e.target.closest('a.tick[data-q]');
+    if (qt && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && known().includes(qt.dataset.q)) {
+      e.preventDefault();
+      openSheet(qt.dataset.q, qt);
+      return;
+    }
+    const tile = e.target.closest('[data-sheet]');
+    if (tile) { openSheet(tile.dataset.sheet, tile); return; }
     const opener = e.target.closest('[data-open]');
     if (opener) {
+      if (sheet.open) sheet.close();
       openProject(opener.dataset.open, Number(opener.dataset.tab || 0), true);
       return;
     }

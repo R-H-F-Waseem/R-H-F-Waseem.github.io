@@ -20,8 +20,8 @@ feed/                 the live feed builder and its list of sources
 |---|---|
 | `index.html` | Page structure, profile, resume and contact sections |
 | `assets/styles.css` | Design tokens (dark and light themes) and all styling |
-| `assets/projects.js` | Project content: the watchlist entries and every tab of every project |
-| `assets/app.js` | Page logic: quote and news ribbons, desk notes, charts, NYSE session clock, contact form |
+| `assets/projects.js` | Project content: the watchlist entries, every tab of every project, and `coverage` (my read and price levels for the names on the quote ribbon) |
+| `assets/app.js` | Page logic: quote and news ribbons, thesis board, quote sheet, command line, desk notes, charts, NYSE session clock, contact form |
 | `assets/fonts/` | IBM Plex Sans (variable, Latin and extended Latin), Mono 400/500/600 and Sans Condensed 600/700, under the SIL Open Font License (`OFL.txt`). Mono and Condensed are cut down to basic Latin and the symbols the site uses |
 | `downloads/` | Every downloadable file. Nothing else in the repository is meant to be downloaded |
 | `feed/sources.json` | The quote symbols and news sources for the live feed |
@@ -51,12 +51,23 @@ What the ribbons cost a visitor: the quote, news and feed downloads come to abou
 
 Each ribbon has three rows. The quote rows hold markets, stocks, and figures from the reports; the news rows share the headlines between them. Every row scrolls at its own speed from a random starting point, so the rows never line up. A row with too little to fill the screen repeats its items in a shuffled order until the next feed arrives. With reduced motion turned on, the rows stop and scroll by hand.
 
+## Thesis board, quote sheet and command line
+
+The **thesis board** sits under the introduction. It shows the names I have worked on, grouped by why they are there (Stryker and the peers in my DCF; the trades in my simulated book), then the market symbols. Tiles are coloured by the day's change, at full strength from ±3%, and are all the same size: the board is about my calls, not market size. Names with a thesis carry a gold top edge and a line such as "+3.9% vs my DCF value".
+
+Clicking a quote anywhere (a ribbon tick, a board tile, or a command-line match) opens the **quote sheet**: price and change, the pre-market or after-hours price when there is one, a chart over 1D, 5D, 1M, 6M or 1Y with a crosshair (mouse, touch, or arrow keys), the day's and the year's range, and headlines that mention the name. Ctrl-, Cmd- or middle-click on a ribbon tick still opens Yahoo Finance. For names in `coverage`, the sheet adds **My read**: my thesis in a sentence or two, where the live price stands against my own number, links into the work, and my price levels drawn on the chart in gold (for SYK, my DCF value and the price at analysis; for PYPL, my entry and exit). On the longer charts, the period of the work is shaded (for PYPL, the trade itself). A level more than 30% from the price is shown as an arrow at the chart's edge rather than squashing the chart. To add a name, give it an entry in `coverage`; its symbol must also be in `feed/sources.json`.
+
+The **command line** opens with `/` or Ctrl+K (Cmd+K on a Mac), or the HW› button in the top bar. It takes tickers (SYK, PYPL, Gold, Bitcoin), research codes (SYK.WP, PORT, FNDX, ECON), sections (DESK, BOARD, RESEARCH, PROFILE, RESUME, CONTACT) and a few words of my own: LIGHT or DARK, QUOTES and NEWS (hide or show a ribbon), CV (download the resume) and MAIL (copy my email address). Names and tags match too, so "stryker" or "paypal" work. Arrow keys move, Enter opens, Esc closes.
+
+Charts come from the relay's `/chart` address. The page keeps each one for as long as the relay does, so switching ranges back and forth asks again only when the data is old, and an open one-day chart refreshes once a minute during the session. With the quote ribbon paused, the board and sheet still work from the last prices the page has.
+
 ### Relay (Cloudflare Worker)
 
-`relay/quote-relay.js` is a Cloudflare Worker with two addresses:
+`relay/quote-relay.js` is a Cloudflare Worker with three addresses:
 
 - `/quotes`: the quotes listed in `feed/sources.json`, fetched from Yahoo Finance at most once every 15 seconds.
 - `/news`: the headlines from the same news sources, fetched at most once every 5 minutes. A source that fails keeps its last good headlines.
+- `/chart?s=SYK&r=1d`: price history for one symbol from the quote list (by ticker or label, such as `Gold`) over `1d`, `5d`, `1mo`, `6mo` or `1y`, with the day's and the 52-week range. Kept for a minute (1d) up to an hour (6mo, 1y). A symbol that is not on the list is refused without asking Yahoo, so the relay cannot be used to fetch anything else.
 
 However many people have the page open, the upstream sites see one round of requests per period. The Worker reads its source list from `feed/sources.json`, so editing that file changes both the relay and the scheduled feed. It answers only requests from this site (and from `localhost`, for testing), and needs no keys or settings.
 
@@ -64,7 +75,7 @@ Outside regular trading hours (4:00 to 9:30 AM and 4:00 to 8:00 PM New York time
 
 The page asks for quotes every 20 seconds during market hours (every 2 minutes otherwise) and for headlines every 3 minutes, and labels the quotes Near live while the relay answers. The news rows are rebuilt only when the headlines change. Whichever is newer, the relay or the scheduled feed, wins. A few publishers refuse requests from Cloudflare (BLS and the FRED Blog, at last check); the relay reports them as errors and the page fills their headlines from the scheduled feed, up to a week old. If the relay stops answering, the page uses the scheduled feed without any visible error.
 
-Changes to `relay/` deploy themselves: when they reach `main`, `.github/workflows/relay.yml` publishes the Worker with Wrangler (settings in `relay/wrangler.toml`) and then checks that `/quotes` and `/news` answer. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. To redeploy without a change, run the workflow by hand from the Actions tab. The Worker's address is `RELAY` near the top of `assets/app.js`; leave that empty to turn the relay off.
+Changes to `relay/` deploy themselves: when they reach `main`, `.github/workflows/relay.yml` publishes the Worker with Wrangler (settings in `relay/wrangler.toml`) and then checks that `/quotes`, `/news` and `/chart` answer, printing the chart fields Yahoo filled in. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. To redeploy without a change, run the workflow by hand from the Actions tab. The Worker's address is `RELAY` near the top of `assets/app.js`; leave that empty to turn the relay off.
 
 If someone floods the relay with requests, the cache keeps the load on Yahoo and the news sites the same, and on Cloudflare's free plan going past the daily request allowance costs nothing: the relay stops answering until the allowance resets at midnight UTC, and the page falls back to the scheduled feed. Keep the account on the free plan, or set spending limits before moving off it.
 

@@ -72,6 +72,9 @@
     <a href="#contact" data-nav="contact">Contact</a>
   </nav>
   <div class="topbar-right">
+    <button class="cmd-btn" id="cmdBtn" type="button" aria-haspopup="dialog" aria-keyshortcuts="/ Control+K Meta+K" title="Command line: a ticker, a research code or a section. Press / to open it.">
+      <span class="cmd-prompt" aria-hidden="true">HW&rsaquo;</span><span class="cmd-hint">Ticker or command</span><span class="sr-only">Open the command line</span><kbd aria-hidden="true">/</kbd>
+    </button>
     <div class="session" id="session" title="NYSE regular session, 9:30–16:00 New York time. Holiday calendar through 2027.">
       <span class="session-dot" id="sessionDot"></span>
       <span class="session-label" id="sessionLabel">NYSE</span>
@@ -123,6 +126,15 @@
       </dl>
     </div>
   </div>
+
+  <!-- THESIS BOARD: the names I have worked on, against today's tape and my own numbers -->
+  <section class="panel board" id="board" aria-labelledby="boardTitle">
+    <div class="panel-head">
+      <h2 id="boardTitle">Thesis board</h2>
+      <span class="panel-meta" id="boardMeta">Day change</span>
+    </div>
+    <div class="board-body" id="boardBody"></div>
+  </section>
 
   <div class="workspace" id="research">
     <div class="left">
@@ -356,6 +368,24 @@
 </footer>
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
+
+<!-- QUOTE SHEET: chart, stats, headlines and my read for one symbol -->
+<dialog class="sheet" id="sheet" aria-labelledby="sheetSym">
+  <div class="sheet-in" id="sheetIn"></div>
+</dialog>
+
+<!-- COMMAND LINE: press / anywhere -->
+<dialog class="cmd" id="cmd" aria-label="Command line">
+  <div class="cmd-in">
+    <div class="cmd-field">
+      <span class="cmd-prompt" aria-hidden="true">HW&rsaquo;</span>
+      <input id="cmdInput" type="text" role="combobox" aria-expanded="true" aria-controls="cmdList" aria-autocomplete="list" aria-label="Ticker, research code or command" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SYK, PYPL, ECON, RESUME, LIGHT" />
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="cmd-list" id="cmdList" role="listbox" aria-label="Matches"></ul>
+    <p class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
+  </div>
+</dialog>
 
 <script src="assets/projects.js"></script>
 <script src="assets/app.js"></script>
