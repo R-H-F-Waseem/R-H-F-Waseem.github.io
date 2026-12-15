@@ -42,7 +42,7 @@ jobs:
           wranglerVersion: '4'
           command: deploy
 
-      - name: Check that /quotes and /news answer
+      - name: Check that /quotes, /news and /chart answer
         run: |
           base=https://quote-relay.rhf-h-waseem.workers.dev
           sleep 10
@@ -59,3 +59,13 @@ jobs:
             if [ "$path" = quotes ]; then printf '%s' "$body" | python3 -c 'import json,sys; x=[q for q in json.load(sys.stdin)["items"] if q.get("ext")]; print("   extended hours:", ", ".join("%s %s %s (%+.2f%%)" % (q["symbol"], q["ext"]["session"], q["ext"]["price"], q["ext"]["pct"]) for q in x) or "none right now (regular session, or no trade yet)")'; fi
             if [ "$path" = news ]; then printf '%s' "$body" | python3 -c 'import json,sys; [print("  ",k,"-",v) for k,v in json.load(sys.stdin)["status"].items()]'; fi
           done
+          # Charts: one stock over a day and a year. Prints what Yahoo filled in, so a missing field shows up here.
+          for r in 1d 1y; do
+            body=$(curl -sS --max-time 30 -H "Origin: https://r-h-f-waseem.github.io" "$base/chart?s=SYK&r=$r" || true)
+            line=$(printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("%d points, %s; %s" % (len(d["points"]), d["name"], ", ".join("%s %s" % (k, d[k]) for k in ("base","prevClose","dayLow","dayHigh","yearLow","yearHigh","volume") if d.get(k) is not None)))' 2>/dev/null || true)
+            [ -n "$line" ] || { echo "::error::/chart?s=SYK&r=$r did not answer: ${body:0:300}"; exit 1; }
+            echo "/chart SYK $r: $line"
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$base/chart?s=NOTONLIST&r=1d")
+          [ "$code" = 400 ] || { echo "::error::/chart accepted a symbol that is not on the list (HTTP $code)"; exit 1; }
+          echo "/chart refuses symbols that are not on the list: HTTP $code"

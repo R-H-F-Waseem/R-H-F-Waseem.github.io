@@ -457,3 +457,48 @@ plt.scatter(GGapData["ggi"], GGapData["MGGap"])
     ]
   }
 };
+
+// ════════════════════════════════════
+// COVERAGE: what I think about the names on the quote ribbon.
+// The quote sheet and the thesis board read this. Levels are prices from my own work, drawn on the
+// live chart; "span" shades when the work was done. Every figure comes from the reports above.
+// ════════════════════════════════════
+const coverage = {
+  SYK: {
+    group: 'stryker',
+    role: 'My coverage',
+    read: 'A quality compounder priced for near-perfect execution. My plan in the white paper: wait for a pullback toward my advanced DCF value before building a position.',
+    anchor: { price: 282.47, label: 'my DCF value' },
+    levels: [
+      { price: 282.47, label: 'My DCF value' },
+      { price: 285.47, label: 'Price at analysis' }
+    ],
+    span: { from: '2026-03-01', to: '2026-05-31', label: 'My analysis, Mar–May 2026' },
+    links: [
+      { label: 'Open the DCF model', open: 'syk-dcf', tab: 0 },
+      { label: 'Read the white paper', open: 'syk-swot', tab: 2 }
+    ]
+  },
+  JNJ: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  ABT: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  BSX: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  EW: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  PYPL: {
+    group: 'traded',
+    role: 'Traded, simulated book',
+    read: 'Swing trade on a double bottom and a falling-wedge breakout after an earnings overreaction. Bought at $40.20 and $38.69; sold half at $47.28 and the rest at $50.80.',
+    anchor: { price: 50.80, label: 'my final exit' },
+    levels: [
+      { price: 40.20, label: 'My entry' },
+      { price: 50.80, label: 'My final exit' }
+    ],
+    span: { from: '2026-02-11', to: '2026-03-28', label: 'My trade, from Feb 11 (about 45 days)' },
+    links: [{ label: 'Read the trade write-up', open: 'portfolio-report', tab: 1 }]
+  },
+  UBER: {
+    group: 'traded',
+    role: 'Traded, simulated book',
+    read: 'My cautionary trade: entered without properly charting the setup, then averaged down six times. About 5% net, with $200K tied up that could have worked elsewhere.',
+    links: [{ label: 'Read the post-mortem', open: 'portfolio-report', tab: 2 }]
+  }
+};

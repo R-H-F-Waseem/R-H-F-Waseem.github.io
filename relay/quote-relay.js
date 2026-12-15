@@ -5,6 +5,10 @@
 //              hours, stocks also carry "ext": their pre-market or after-hours price.
 // GET /news    Headlines from the feeds under "news" in feed/sources.json, in the same shape as
 //              feed.json's news. Kept for 5 minutes.
+// GET /chart?s=SYK&r=1d
+//              Price history for one symbol from that list (by ticker or label) over 1d, 5d,
+//              1mo, 6mo or 1y, with the day's and the year's range. Kept for 1 minute (1d) to
+//              1 hour (6mo, 1y). Symbols not on the list are refused without asking Yahoo.
 //
 // However many people visit, the upstream sites see one round of requests per period. A source
 // that fails keeps its last good items. Browsers may read the relay only from the site (CORS).
@@ -120,6 +124,79 @@ async function buildQuotes(last) {
   });
   if (!ok) throw new Error('no quotes');
   return { generated: iso(Date.now()), source: 'Yahoo Finance', ok, total: entries.length, items };
+}
+
+// ───────────── Charts ─────────────
+// Each range has a bar size that gives 60 to 250 points, and its own cache life.
+const RANGES = {
+  '1d': { interval: '5m', ttl: 60 * 1000, maxAge: 30 },
+  '5d': { interval: '15m', ttl: 5 * 60 * 1000, maxAge: 120 },
+  '1mo': { interval: '60m', ttl: 15 * 60 * 1000, maxAge: 300 },
+  '6mo': { interval: '1d', ttl: 60 * 60 * 1000, maxAge: 600 },
+  '1y': { interval: '1d', ttl: 60 * 60 * 1000, maxAge: 600 }
+};
+const shownSymbol = (e) => (STOCK.test(e.symbol) ? e.symbol : e.label || e.symbol);
+
+async function chartEntry(s) {
+  const want = String(s || '').trim().toLowerCase();
+  if (!want || want.length > 32) return null;
+  return ((await sources()).quotes || []).find((e) =>
+    [e.symbol, e.label, shownSymbol(e)].some((v) => v && String(v).toLowerCase() === want)) || null;
+}
+
+async function buildChart(entry, range) {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(entry.symbol) +
+    '?range=' + range + '&interval=' + RANGES[range].interval;
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const res = (await r.json()).chart.result[0];
+  const m = res.meta || {};
+  const ts = res.timestamp || [];
+  const close = (((res.indicators || {}).quote || [])[0] || {}).close || [];
+  const points = [];
+  for (let i = 0; i < Math.min(ts.length, close.length); i++) {
+    if (Number(close[i]) > 0 && Number(ts[i]) > 0) points.push([Number(ts[i]), r4(Number(close[i]))]);
+  }
+  if (!points.length) throw new Error('no points');
+  const pos = (v) => (Number(v) > 0 ? r4(Number(v)) : null);
+  const reg = m.currentTradingPeriod && m.currentTradingPeriod.regular;
+  const day = reg && Number(reg.end) > Number(reg.start) ? { start: Number(reg.start), end: Number(reg.end) } : null;
+  return {
+    symbol: shownSymbol(entry),
+    label: entry.label || entry.symbol,
+    kind: entry.kind || 'price',
+    range,
+    interval: RANGES[range].interval,
+    generated: iso(Date.now()),
+    source: 'Yahoo Finance',
+    name: String(m.longName || m.shortName || entry.label || entry.symbol).slice(0, 80),
+    exchange: String(m.fullExchangeName || m.exchangeName || '').slice(0, 40),
+    currency: String(m.currency || '').slice(0, 8),
+    base: pos(m.chartPreviousClose),          // the close before the first point
+    prevClose: pos(m.previousClose) || (range === '1d' ? pos(m.chartPreviousClose) : null),
+    dayHigh: pos(m.regularMarketDayHigh),
+    dayLow: pos(m.regularMarketDayLow),
+    yearHigh: pos(m.fiftyTwoWeekHigh),
+    yearLow: pos(m.fiftyTwoWeekLow),
+    volume: Number(m.regularMarketVolume) > 0 ? Math.round(Number(m.regularMarketVolume)) : null,
+    session: range === '1d' ? day : null,
+    points
+  };
+}
+
+// One cache entry per symbol and range; the allowlist keeps it to a few dozen.
+const charts = new Map();
+async function chart(entry, range) {
+  const key = entry.symbol + '|' + range;
+  let c = charts.get(key);
+  if (!c) { c = { snap: null, at: 0, pending: null }; charts.set(key, c); }
+  if (!c.snap || Date.now() - c.at > RANGES[range].ttl) {
+    c.pending = c.pending || buildChart(entry, range)
+      .then((s) => { c.snap = s; c.at = Date.now(); })
+      .finally(() => { c.pending = null; });
+    try { await c.pending; } catch (e) { if (!c.snap) throw e; }
+  }
+  return c.snap;
 }
 
 // ───────────── News ─────────────
@@ -300,13 +377,27 @@ export default {
       'Vary': 'Origin',
       'Content-Type': 'application/json; charset=utf-8'
     };
-    const route = routes[new URL(request.url).pathname];
+    const url = new URL(request.url);
+    const route = routes[url.pathname];
+    const json = (body, status, extra) => new Response(JSON.stringify(body), { status: status || 200, headers: { ...headers, ...(extra || {}) } });
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } });
     }
+    if (request.method === 'GET' && url.pathname === '/chart') {
+      const range = url.searchParams.get('r') || '1d';
+      if (!Object.prototype.hasOwnProperty.call(RANGES, range)) return json({ error: 'Range must be one of ' + Object.keys(RANGES).join(', ') + '.' }, 400);
+      let entry;
+      try { entry = await chartEntry(url.searchParams.get('s')); } catch (e) { return json({ error: 'Unavailable right now.' }, 502); }
+      if (!entry) return json({ error: 'Unknown symbol. Charts cover the symbols on the quote ribbon.' }, 400);
+      try {
+        return json(await chart(entry, range), 200, { 'Cache-Control': 'public, max-age=' + RANGES[range].maxAge });
+      } catch (e) {
+        return json({ error: 'Unavailable right now.' }, 502);
+      }
+    }
     if (request.method !== 'GET' || !route) {
-      return new Response(JSON.stringify({ error: 'Not found. Try /quotes or /news.' }), { status: 404, headers });
+      return new Response(JSON.stringify({ error: 'Not found. Try /quotes, /news or /chart?s=SYK&r=1d.' }), { status: 404, headers });
     }
 
     if (!route.snap || Date.now() - route.at > route.ttl) {
