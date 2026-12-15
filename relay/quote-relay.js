@@ -1,7 +1,8 @@
 // Quote and news relay for the Research Desk site — a Cloudflare Worker.
 //
 // GET /quotes  Yahoo Finance quotes for the symbols under "quotes" in feed/sources.json, in the
-//              same shape as feed.json's quotes. Kept for 15 seconds.
+//              same shape as feed.json's quotes. Kept for 15 seconds. Outside regular trading
+//              hours, stocks also carry "ext": their pre-market or after-hours price.
 // GET /news    Headlines from the feeds under "news" in feed/sources.json, in the same shape as
 //              feed.json's news. Kept for 5 minutes.
 //
@@ -46,6 +47,35 @@ async function sources() {
 }
 
 // ───────────── Quotes ─────────────
+const r4 = (v) => Math.round(v * 1e4) / 1e4;
+const STOCK = /^[A-Z.]{1,6}$/; // indexes, futures and crypto have no separate extended session
+
+// The latest pre-market or after-hours trade, from Yahoo's 5-minute chart with extended hours.
+// Its change is measured from the last regular-session price, as brokers show it. Returns null
+// during regular hours, or when there is no extended-hours trade for the current session.
+async function extended(sym, meta) {
+  const tp = meta.currentTradingPeriod;
+  const now = Date.now() / 1000;
+  if (!tp || !tp.regular || (now >= tp.regular.start && now < tp.regular.end)) return null;
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1d&interval=5m&includePrePost=true';
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+  if (!r.ok) return null;
+  const d = (await r.json()).chart.result[0];
+  const ts = d.timestamp || [];
+  const close = (((d.indicators || {}).quote || [])[0] || {}).close || [];
+  let i = Math.min(ts.length, close.length) - 1;
+  while (i >= 0 && !(Number(close[i]) > 0)) i--;
+  if (i < 0) return null;
+  const t = Number(ts[i]);
+  const p = (d.meta && d.meta.currentTradingPeriod) || tp;
+  const session = p.post && t >= p.regular.end && t < p.post.end ? 'post'
+    : p.pre && t >= p.pre.start && t < p.regular.start ? 'pre' : null;
+  const base = Number(meta.regularMarketPrice);
+  const price = Number(close[i]);
+  if (!session || !(base > 0)) return null;
+  return { session, price: r4(price), change: r4(price - base), pct: Math.round((price / base - 1) * 1e4) / 100, time: iso(t * 1000) };
+}
+
 // Mirrors yahoo_quote() in feed/build_feed.py, so the site sees the same fields either way.
 async function quote(entry) {
   const sym = entry.symbol;
@@ -56,8 +86,7 @@ async function quote(entry) {
   const price = Number(meta.regularMarketPrice);
   const prev = Number(meta.chartPreviousClose || meta.previousClose);
   if (!(price > 0) || !(prev > 0)) throw new Error(sym + ': no price');
-  const r4 = (v) => Math.round(v * 1e4) / 1e4;
-  return {
+  const q = {
     symbol: /^[A-Z.]{1,6}$/.test(sym) ? sym : entry.label || sym,
     label: entry.label || sym,
     kind: entry.kind || 'price',
@@ -68,6 +97,13 @@ async function quote(entry) {
     time: iso(Number(meta.regularMarketTime) * 1000),
     link: 'https://finance.yahoo.com/quote/' + encodeURIComponent(sym)
   };
+  if (STOCK.test(sym)) {
+    try {
+      const ext = await extended(sym, meta);
+      if (ext) q.ext = ext;
+    } catch (e) { /* the regular quote stands on its own */ }
+  }
+  return q;
 }
 
 async function buildQuotes(last) {
