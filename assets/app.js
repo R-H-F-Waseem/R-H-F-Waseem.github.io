@@ -21,6 +21,11 @@
   // Cloudflare Worker (relay/quote-relay.js) with /quotes and /news. Leave empty to use the feed alone.
   const RELAY = 'https://quote-relay.rhf-h-waseem.workers.dev';
   let feed = null;
+  // Which ribbons are showing; the head script applied any saved choice to <html> already.
+  const on = {
+    quotes: !document.documentElement.classList.contains('quotes-off'),
+    news: !document.documentElement.classList.contains('news-off')
+  };
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
   const fmtNum = (v, d) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -44,7 +49,13 @@
   const news = () => (newsSrc() ? newsSrc().items : []);
   const quoteFor = (sym) => quotes().find((q) => q.symbol === sym);
 
+  // Outside regular hours a stock shows its pre-market or after-hours price, with the change
+  // measured from its last regular-session price.
+  const EXT_BADGE = { pre: 'Pre', post: 'After' };
   function quoteParts(q) {
+    if (q.ext && q.kind !== 'yield') {
+      return { val: fmtNum(q.ext.price, 2), chg: Math.abs(q.ext.pct).toFixed(2) + '%', up: Number(q.ext.change) >= 0 };
+    }
     const up = Number(q.change) >= 0;
     if (q.kind === 'yield') return { val: fmtNum(q.price, 2) + '%', chg: Math.abs(q.change * 100).toFixed(1) + ' bp', up };
     return { val: fmtNum(q.price, 2), chg: Math.abs(q.pct).toFixed(2) + '%', up };
@@ -149,10 +160,18 @@
     { when: 'Oct 2025', id: 'findex-plan', tab: 0, hl: 'FINDEX marketing plan targets 1,500 users in 18 months' }
   ];
 
+  const shownPrice = (q) => (q.ext ? q.ext.price : q.price);
+  function tickTitle(q, source) {
+    if (q.live) return q.label + ' on Coinbase, live. Change is over 24 hours.';
+    if (!q.ext) return q.label + ' on ' + source;
+    const when = q.ext.session === 'post' ? 'After hours' : 'Pre-market';
+    const close = q.ext.session === 'post' ? "today's close" : 'the last close';
+    return q.label + ' on ' + source + '. ' + when + ' ' + fmtNum(q.ext.price, 2) + ' at ' + stamp(q.ext.time) + ', ' +
+      (q.ext.pct >= 0 ? '+' : '') + Number(q.ext.pct).toFixed(2) + '% from ' + close + ' of ' + fmtNum(q.price, 2) + '.';
+  }
   function quoteTick(q, source) {
     const p = quoteParts(q);
-    const title = q.live ? q.label + ' on Coinbase, live. Change is over 24 hours.' : q.label + ' on ' + source;
-    return `<a class="tick${q.live ? ' is-live' : ''}" data-q="${esc(q.symbol)}" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer" title="${esc(title)}">${q.live ? '<span class="live-dot" aria-hidden="true"></span>' : ''}<span class="tick-sym">${esc(q.symbol)}</span>${q.label !== q.symbol ? `<span class="tick-what">${esc(q.label)}</span>` : ''}<span class="tick-val">${esc(p.val)}</span><span class="chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg)}</span></a>`;
+    return `<a class="tick${q.live ? ' is-live' : ''}" data-q="${esc(q.symbol)}" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer" title="${esc(tickTitle(q, source))}">${q.live ? '<span class="live-dot" aria-hidden="true"></span>' : ''}<span class="tick-sym">${esc(q.symbol)}</span>${q.label !== q.symbol ? `<span class="tick-what">${esc(q.label)}</span>` : ''}<span class="tick-ext">${q.ext ? EXT_BADGE[q.ext.session] || '' : ''}</span><span class="tick-val">${esc(p.val)}</span><span class="chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg)}</span></a>`;
   }
 
   function deskTick(t, badge) {
@@ -202,7 +221,7 @@
     const why = stale
       ? 'The quote feed has not refreshed for ' + age + ' minutes. These prices are out of date.'
       : near
-        ? 'Quotes from ' + feed.quotes.source + (open ? ', refreshed every 20 seconds; futures and some indexes are delayed 10 to 15 minutes by the exchange.' : '. The market is closed, so stocks show their last price.') + ' Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.'
+        ? 'Quotes from ' + feed.quotes.source + (open ? ', refreshed every 20 seconds; futures and some indexes are delayed 10 to 15 minutes by the exchange.' : '. Outside market hours, stocks marked Pre or After show their latest pre-market or after-hours trade; the rest show their last price.') + ' Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.'
         : 'Quotes from ' + feed.quotes.source + ', delayed and refreshed on a schedule. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.';
     ['quoteTag', 'miniTag'].forEach((id) => setTag(id, head, stamp(latest), why));
     ['#quoteRibbon', '#miniRibbon'].forEach((sel) => $(sel).classList.toggle('is-stale', stale));
@@ -230,8 +249,10 @@
     quotes().forEach((q) => {
       const r = relayQuotes[q.symbol];
       if (r && !(Date.parse(r.time) < Date.parse(q.time))) {
-        if (r.price !== q.price || r.time !== q.time) dirty.add(q.symbol);
+        const ext = r.ext && r.ext.price > 0 ? r.ext : null;
+        if (r.price !== q.price || r.time !== q.time || JSON.stringify(ext) !== JSON.stringify(q.ext || null)) dirty.add(q.symbol);
         Object.assign(q, { price: r.price, prev: r.prev, change: r.change, pct: r.pct, time: r.time });
+        if (ext) q.ext = ext; else delete q.ext;
       }
       if (liveTicks[q.symbol]) Object.assign(q, liveTicks[q.symbol]);
     });
@@ -259,14 +280,20 @@
       const q = quotes().find((x) => x.symbol === sym);
       if (!q) return;
       const p = quoteParts(q);
-      const moved = painted[sym] == null ? '' : q.price > painted[sym] ? 'flash-up' : q.price < painted[sym] ? 'flash-down' : '';
-      painted[sym] = q.price;
+      const price = shownPrice(q);
+      const moved = painted[sym] == null ? '' : price > painted[sym] ? 'flash-up' : price < painted[sym] ? 'flash-down' : '';
+      painted[sym] = price;
       $$('.tick[data-q="' + CSS.escape(sym) + '"]').forEach((el) => {
         if (q.live && !el.classList.contains('is-live')) {
           el.classList.add('is-live');
           el.insertAdjacentHTML('afterbegin', '<span class="live-dot" aria-hidden="true"></span>');
           el.href = q.link;
           el.title = q.label + ' on Coinbase, live. Change is over 24 hours.';
+        }
+        if (!q.live) {
+          const badge = el.querySelector('.tick-ext');
+          if (badge) badge.textContent = q.ext ? EXT_BADGE[q.ext.session] || '' : '';
+          el.title = tickTitle(q, feed.quotes.source);
         }
         el.querySelector('.tick-val').textContent = p.val;
         const chg = el.querySelector('.chg');
@@ -285,7 +312,7 @@
 
   function pollRelay() {
     clearTimeout(relayTimer);
-    if (!RELAY || document.hidden) return;
+    if (!RELAY || document.hidden || !on.quotes) return;
     fetch(RELAY + '/quotes', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((d) => {
@@ -316,7 +343,7 @@
   let newsKey = '';
   function pollNews() {
     clearTimeout(newsTimer);
-    if (!RELAY || document.hidden) return;
+    if (!RELAY || document.hidden || !on.news) return;
     fetch(RELAY + '/news', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((d) => {
@@ -331,19 +358,26 @@
       .finally(() => { newsTimer = setTimeout(pollNews, 3 * 60 * 1000); });
   }
 
+  // ticker_batch sends at most one update every 5 seconds instead of one per trade (up to tens
+  // a second), which cuts the data from megabytes an hour to a few hundred kilobytes.
+  let wsChannel = 'ticker_batch';
   function connectLive() {
-    if (ws || document.hidden || !('WebSocket' in window)) return;
+    if (ws || document.hidden || !on.quotes || !('WebSocket' in window)) return;
     if (!quotes().some((q) => Object.values(LIVE).some((s) => s.symbol === q.symbol))) return;
     try { ws = new WebSocket(COINBASE_WS); } catch (e) { ws = null; return; }
     const sock = ws;
     sock.onopen = () => {
       wsRetry = 0;
-      sock.send(JSON.stringify({ type: 'subscribe', product_ids: Object.keys(LIVE), channels: ['ticker'] }));
+      sock.send(JSON.stringify({ type: 'subscribe', product_ids: Object.keys(LIVE), channels: [wsChannel] }));
     };
     sock.onmessage = (e) => {
       let m;
       try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m && m.type === 'ticker') onTicker(m);
+      else if (m && m.type === 'error' && wsChannel !== 'ticker') {
+        wsChannel = 'ticker'; // the batched channel was refused: fall back to the per-trade one
+        sock.send(JSON.stringify({ type: 'subscribe', product_ids: Object.keys(LIVE), channels: [wsChannel] }));
+      }
     };
     sock.onclose = () => {
       if (ws === sock) ws = null;
@@ -420,11 +454,48 @@
   // The one-line quotes slide in once the three-row ribbon has scrolled away.
   const miniBar = $('#miniRibbon');
   function syncMini() {
-    const gone = $('#quoteRibbon').getBoundingClientRect().bottom <= miniBar.offsetHeight;
+    const gone = on.quotes && $('#quoteRibbon').getBoundingClientRect().bottom <= miniBar.offsetHeight;
     miniBar.classList.toggle('on', gone);
     miniBar.inert = !gone;
   }
   window.addEventListener('scroll', syncMini, { passive: true });
+
+  // The three-row ribbon stops animating while it is scrolled out of sight.
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      entries.forEach((e) => e.target.classList.toggle('is-away', !e.isIntersecting));
+    }).observe($('#quoteRibbon'));
+  }
+
+  // Hide-and-pause toggles. A paused ribbon stops fetching (and, for quotes, closes the Bitcoin
+  // stream); the choice is kept in this browser. The page's own figures still come from the
+  // scheduled feed, which is small and reloads every 5 minutes.
+  function syncToggle(name) {
+    const btn = $('.ribbon-toggle[data-ribbon="' + name + '"]');
+    const what = name === 'quotes' ? 'quotes' : 'headlines';
+    btn.setAttribute('aria-expanded', String(on[name]));
+    btn.title = on[name] ? 'Hide and pause the ' + what : 'Show the ' + what;
+    btn.querySelector('.rt-sr').textContent = on[name] ? 'Hide ' + what : '';
+  }
+  function setRibbon(name, show) {
+    on[name] = show;
+    document.documentElement.classList.toggle(name + '-off', !show);
+    syncToggle(name);
+    try { localStorage.setItem('ribbons', JSON.stringify({ quotes: on.quotes, news: on.news })); } catch (e) {}
+    if (name === 'quotes') {
+      if (show) { renderQuotes(); pollRelay(); connectLive(); } else {
+        clearTimeout(relayTimer);
+        clearTimeout(wsTimer);
+        if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); }
+      }
+      syncMini();
+    } else if (show) { renderNews(); pollNews(); } else clearTimeout(newsTimer);
+  }
+  ['quotes', 'news'].forEach(syncToggle);
+  document.querySelectorAll('.ribbon-toggle').forEach((btn) => btn.addEventListener('click', () => {
+    const name = btn.dataset.ribbon;
+    setRibbon(name, !on[name]);
+  }));
 
   // Refill the rows when the window gets wider than they were built for.
   let ribbonWidth = window.innerWidth;

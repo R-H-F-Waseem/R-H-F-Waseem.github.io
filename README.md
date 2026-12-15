@@ -38,7 +38,11 @@ The quote ribbon and the news ribbon read one file, `feed.json`, from the `feed-
 
 Saving `feed/sources.json` reruns the workflow straight away. A source that fails keeps its last good items, and `status` inside `feed.json` shows which sources answered on the last run.
 
-Quotes are delayed, except Bitcoin, which streams live from Coinbase's public ticker in the visitor's browser (no account or key; the change shown is over 24 hours). During market hours, a feed older than 30 minutes is labelled Stale instead of Delayed. Headlines show the publisher's name and link to the original article; no article text is copied. If the feed cannot be loaded, the page falls back to the desk figures and desk notes.
+Quotes are delayed, except Bitcoin, which streams live from Coinbase's public batched ticker in the visitor's browser: one update every 5 seconds, no account or key, and the change shown is over 24 hours. If Coinbase refuses the batched channel, the page falls back to its per-trade ticker. During market hours, a feed older than 30 minutes is labelled Stale instead of Delayed. Headlines show the publisher's name and link to the original article; no article text is copied. If the feed cannot be loaded, the page falls back to the desk figures and desk notes.
+
+Each ribbon has a button at its right end that hides and pauses it. A paused quote ribbon stops asking the relay for quotes, closes the Bitcoin stream and turns off the one-line bar; a paused news ribbon stops asking for headlines. The choice is kept in the visitor's browser (`ribbons` in local storage) and applied before the page first paints. The three-row quote ribbon also stops animating while it is scrolled out of sight, and the one-line bar until it slides in.
+
+What the ribbons cost a visitor: the quote, news and feed downloads come to about 275 KB an hour, and the Bitcoin stream to a few hundred kilobytes an hour. The scrolling animation is the expensive part. In a test browser without a graphics card (the worst case) both ribbons together used about half of one CPU core, one ribbon about a tenth, and none about 1%. With a graphics card, most of that work moves off the processor.
 
 Each ribbon has three rows. The quote rows hold markets, stocks, and figures from the reports; the news rows share the headlines between them. Every row scrolls at its own speed from a random starting point, so the rows never line up. A row with too little to fill the screen repeats its items in a shuffled order until the next feed arrives. With reduced motion turned on, the rows stop and scroll by hand.
 
@@ -50,6 +54,8 @@ Each ribbon has three rows. The quote rows hold markets, stocks, and figures fro
 - `/news`: the headlines from the same news sources, fetched at most once every 5 minutes. A source that fails keeps its last good headlines.
 
 However many people have the page open, the upstream sites see one round of requests per period. The Worker reads its source list from `feed/sources.json`, so editing that file changes both the relay and the scheduled feed. It answers only requests from this site (and from `localhost`, for testing), and needs no keys or settings.
+
+Outside regular trading hours (4:00 to 9:30 AM and 4:00 to 8:00 PM New York time, and overnight until the next pre-market), each stock also carries its latest pre-market or after-hours trade, with the change measured from its last regular-session price. The ribbon shows that price with a Pre or After badge. Indexes, futures and Bitcoin have no separate extended session, so they are left as they are. These cost one extra Yahoo request per stock, and only outside regular hours.
 
 The page asks for quotes every 20 seconds during market hours (every 2 minutes otherwise) and for headlines every 3 minutes, and labels the quotes Near live while the relay answers. The news rows are rebuilt only when the headlines change. Whichever is newer, the relay or the scheduled feed, wins. A few publishers refuse requests from Cloudflare (BLS and the FRED Blog, at last check); the relay reports them as errors and the page fills their headlines from the scheduled feed, up to a week old. If the relay stops answering, the page uses the scheduled feed without any visible error.
 

@@ -12,11 +12,16 @@
   <meta name="theme-color" content="#0a0d11" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23f0b03f'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial,sans-serif' font-weight='700' font-size='15' fill='%231a1205'%3EHW%3C/text%3E%3C/svg%3E" />
   <script>
-    // Apply the saved theme before first paint. Dark is the default look.
+    // Apply the saved theme, and any ribbons the visitor paused, before first paint.
+    // Dark is the default look.
     (function () {
+      var root = document.documentElement;
       try {
         var t = localStorage.getItem('theme');
-        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+        if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t);
+        var r = JSON.parse(localStorage.getItem('ribbons') || '{}');
+        if (r.quotes === false) root.classList.add('quotes-off');
+        if (r.news === false) root.classList.add('news-off');
       } catch (e) {}
     })();
   </script>
@@ -32,11 +37,14 @@
 <!-- QUOTE RIBBON: markets, stocks, and figures from the published work -->
 <section class="ribbon ribbon-quotes" id="quoteRibbon" aria-label="Market quotes and desk figures">
   <div class="ribbon-tag" id="quoteTag" title="Every figure here comes from the reports and models below."><b>Desk</b><span>From my reports</span></div>
-  <div class="ribbon-rows">
+  <div class="ribbon-rows" id="quoteRows">
     <div class="rrow"><div class="rtrack"></div></div>
     <div class="rrow"><div class="rtrack"></div></div>
     <div class="rrow"><div class="rtrack"></div></div>
   </div>
+  <button class="ribbon-toggle" type="button" data-ribbon="quotes" aria-controls="quoteRows" aria-expanded="true" title="Hide and pause the quotes">
+    <span class="rt-label">Quotes paused. Show them</span><span class="sr-only rt-sr">Hide quotes</span><svg class="rt-chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+  </button>
 </section>
 
 <!-- ONE-LINE QUOTES: takes the ribbon's place once it scrolls away -->
@@ -77,11 +85,14 @@
 <!-- NEWS RIBBON: headlines link to their publishers -->
 <section class="ribbon ribbon-news" id="newsRibbon" aria-label="Headlines">
   <div class="ribbon-tag" id="newsTag"><b>Desk notes</b><span>My own headlines</span></div>
-  <div class="ribbon-rows">
+  <div class="ribbon-rows" id="newsRows">
     <div class="rrow"><div class="rtrack"></div></div>
     <div class="rrow"><div class="rtrack"></div></div>
     <div class="rrow"><div class="rtrack"></div></div>
   </div>
+  <button class="ribbon-toggle" type="button" data-ribbon="news" aria-controls="newsRows" aria-expanded="true" title="Hide and pause the headlines">
+    <span class="rt-label">Headlines paused. Show them</span><span class="sr-only rt-sr">Hide headlines</span><svg class="rt-chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+  </button>
 </section>
 
 <main>
