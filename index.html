@@ -25,9 +25,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Fonts are served from this site (assets/fonts), so nothing waits on a third party. -->
+  <link rel="preload" href="assets/fonts/plex-sans-var.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/plex-mono-400.woff2" as="font" type="font/woff2" crossorigin />
+  <!-- The quote relay is asked as soon as the script runs; open its connection early. -->
+  <link rel="preconnect" href="https://quote-relay.rhf-h-waseem.workers.dev" crossorigin />
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body>

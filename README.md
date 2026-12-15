@@ -9,9 +9,11 @@ Website created with Claude.
 ```
 index.html            the page
 assets/               styles and scripts
+assets/fonts/         the IBM Plex fonts, served from this site
+relay/                the Cloudflare Worker for near-live quotes and headlines
 downloads/            the documents the page links to (resume, models, reports, deck, notebooks)
 feed/                 the live feed builder and its list of sources
-.github/workflows/    the schedule that runs the feed builder
+.github/workflows/    the feed builder's schedule and the relay's deploy
 ```
 
 | File | What it holds |
@@ -20,9 +22,12 @@ feed/                 the live feed builder and its list of sources
 | `assets/styles.css` | Design tokens (dark and light themes) and all styling |
 | `assets/projects.js` | Project content: the watchlist entries and every tab of every project |
 | `assets/app.js` | Page logic: quote and news ribbons, desk notes, charts, NYSE session clock, contact form |
+| `assets/fonts/` | IBM Plex Sans (variable, Latin and extended Latin), Mono 400/500/600 and Sans Condensed 600/700, under the SIL Open Font License (`OFL.txt`). Mono and Condensed are cut down to basic Latin and the symbols the site uses |
 | `downloads/` | Every downloadable file. Nothing else in the repository is meant to be downloaded |
 | `feed/sources.json` | The quote symbols and news sources for the live feed |
 | `feed/build_feed.py` | Builds `feed.json` from those sources |
+
+The fonts load from this site rather than Google Fonts, so the page asks no third party for anything before it can draw text, and visitors' browsers don't contact Google. If Mono or Condensed text ever needs a character outside its cut-down set, that one character falls back to a system font; to add characters, re-cut the files from the full IBM Plex fonts with `pyftsubset` (fontTools) using the `unicode-range` in `assets/styles.css`.
 
 To add a project, put its file in `downloads/`, then add one entry to `projects` (with `file: 'downloads/<name>'`) and one to `previewContent` in `assets/projects.js`.
 
