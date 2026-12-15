@@ -310,9 +310,20 @@
     syncStale();
   }
 
+  // However often the tab is shown or the ribbon toggled, each address is asked at most this often.
+  const MIN_GAP = { quotes: 15 * 1000, news: 60 * 1000 };
+  const lastAsk = { quotes: 0, news: 0 };
+  function tooSoon(name, retry) {
+    const wait = lastAsk[name] + MIN_GAP[name] - Date.now();
+    if (wait > 0) return setTimeout(retry, wait);
+    lastAsk[name] = Date.now();
+    return 0;
+  }
+
   function pollRelay() {
     clearTimeout(relayTimer);
     if (!RELAY || document.hidden || !on.quotes) return;
+    if ((relayTimer = tooSoon('quotes', pollRelay))) return;
     fetch(RELAY + '/quotes', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((d) => {
@@ -344,6 +355,7 @@
   function pollNews() {
     clearTimeout(newsTimer);
     if (!RELAY || document.hidden || !on.news) return;
+    if ((newsTimer = tooSoon('news', pollNews))) return;
     fetch(RELAY + '/news', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((d) => {
