@@ -1417,7 +1417,7 @@
     function geometry(S) {
       const w = card.clientWidth, h = card.clientHeight, t = S.ang * Math.PI / 180;
       const d = [Math.cos(t), -Math.sin(t), 0], n = [Math.sin(t), Math.cos(t), 0];
-      const W = 10 + S.rows * S.row, c0 = S.kind === 'corner' ? Math.max(20, h * Math.cos(t) - 0.6 * W) : 20;
+      const W = 10 + S.rows * S.row, c0 = S.kind === 'corner' ? Math.max(20, Math.min(146, h * Math.cos(t) - 0.6 * W)) : 20;   // capped, so a tall card does not grow the hoop and squeeze its own text
       let uT = -1e9, uB = 1e9;
       for (let i = 0; i <= 20; i++) {
         const o = c0 + W * i / 20;
@@ -1827,7 +1827,7 @@
       if (movedPx <= 5 && tap) {
         // On a touch screen the first tap lights a name and the second opens it.
         if (downEl && downTouch && !downEl.held) surface(downEl);
-        else if (downEl) openSheet(downEl.sym, grip);
+        else if (downEl) openSheet(downEl.sym, downEl.el);   // focus comes back to the name, not to the whole ring
         else if (downTouch) items.forEach(sink);
       } else if (it) {
         const span = Math.max(16, performance.now() - (carry.length ? carry[0][0] : 0)) / 1000, lim = (v, m) => Math.max(-m, Math.min(m, v));
@@ -1857,7 +1857,7 @@
     function clockHTML() {
       const o = {}; dayFmt.formatToParts(new Date()).forEach((p) => { o[p.type] = p.value; });
       const mins = (Number(o.hour) % 24) * 60 + Number(o.minute), state = $('#session').dataset.state || 'closed', left = 960 - mins, wait = 570 - mins;
-      const note = state === 'open' ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : state === 'pre' ? `opens in ${Math.floor(wait / 60)}h ${wait % 60}m` : 'Regular session 9:30 to 4:00';
+      const note = state === 'open' ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : state === 'pre' ? `opens in ${Math.floor(wait / 60)}h ${wait % 60}m` : 'Session 9:30 to 4:00';
       const fr = state === 'open' ? (mins - 570) / 390 : state === 'after' ? 1 : 0;
       return `<div class="hr-a"><div class="hr-k"><span class="hr-dot ${state}">●</span> ${esc($('#sessionLabel').textContent)}</div>`
         + `<div class="hr-big hr-time">${String(Number(o.hour) % 24).padStart(2, '0')}:${o.minute}<span>:${o.second}</span><small>ET</small></div></div>`
