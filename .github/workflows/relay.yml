@@ -42,11 +42,11 @@ jobs:
           wranglerVersion: '4'
           command: deploy
 
-      - name: Check that /quotes, /news, /chart and /headlines answer
+      - name: Check that /quotes, /news, /spark, /chart and /headlines answer
         run: |
           base=https://quote-relay.rhf-h-waseem.workers.dev
           sleep 10
-          for path in quotes news; do
+          for path in quotes news spark; do
             ok=""
             for try in 1 2 3; do
               body=$(curl -sS --max-time 30 -H "Origin: https://r-h-f-waseem.github.io" "$base/$path" || true)

@@ -9,6 +9,8 @@
 //              Price history for one symbol from that list (by ticker or label) over 1d, 5d,
 //              1mo, 6mo or 1y, with the day's and the year's range. Kept for 1 minute (1d) to
 //              1 hour (6mo, 1y). Symbols not on the list are refused without asking Yahoo.
+// GET /spark   The day so far for every symbol on that list, thinned to about 30 points each, for the
+//              small lines on the site's thesis board. One request draws them all. Kept for 1 minute.
 // GET /headlines?s=SYK
 //              Yahoo Finance headlines for one symbol from that list, newest first. An entry's
 //              "news" field can name other symbols to ask for as well (an index's ETF, say), since
@@ -205,6 +207,27 @@ async function chart(entry, range) {
   return c.snap;
 }
 
+// The day's line for every symbol at once. Each comes from the one-day chart above (and its cache), cut down
+// to every few points plus the last, since a line a hundred pixels wide cannot show more.
+const SPARK_TTL_MS = 60 * 1000;
+const SPARK_POINTS = 32;
+async function buildSpark(last) {
+  const entries = (await sources()).quotes || [];
+  const results = await Promise.allSettled(entries.map((e) => chart(e, '1d')));
+  const items = {};
+  let ok = 0;
+  results.forEach((res, i) => {
+    const key = shownSymbol(entries[i]);
+    if (res.status !== 'fulfilled' || !res.value) { if (last && last.items[key]) items[key] = last.items[key]; return; }
+    const c = res.value, step = Math.max(1, Math.ceil(c.points.length / SPARK_POINTS));
+    const points = c.points.filter((p, j) => j % step === 0 || j === c.points.length - 1);
+    items[key] = { base: c.prevClose || c.base, session: c.session, points };
+    ok++;
+  });
+  if (!ok) throw new Error('no charts');
+  return { generated: iso(Date.now()), source: 'Yahoo Finance', ok, total: entries.length, items };
+}
+
 // ───────────── News ─────────────
 // Mirrors parse_feed() in feed/build_feed.py with a small tag scanner (Workers have no XML parser).
 const ENTITIES = {
@@ -392,7 +415,8 @@ async function runFeed(env) {
 // One refresh at a time per route; everyone else waits for it rather than calling upstream again.
 const routes = {
   '/quotes': { ttl: QUOTES_TTL_MS, maxAge: 10, build: buildQuotes, snap: null, at: 0, pending: null },
-  '/news': { ttl: NEWS_TTL_MS, maxAge: 60, build: buildNews, snap: null, at: 0, pending: null }
+  '/news': { ttl: NEWS_TTL_MS, maxAge: 60, build: buildNews, snap: null, at: 0, pending: null },
+  '/spark': { ttl: SPARK_TTL_MS, maxAge: 30, build: buildSpark, snap: null, at: 0, pending: null }
 };
 
 export default {
@@ -438,7 +462,7 @@ export default {
       }
     }
     if (request.method !== 'GET' || !route) {
-      return new Response(JSON.stringify({ error: 'Not found. Try /quotes, /news, /chart?s=SYK&r=1d or /headlines?s=SYK.' }), { status: 404, headers });
+      return new Response(JSON.stringify({ error: 'Not found. Try /quotes, /news, /spark, /chart?s=SYK&r=1d or /headlines?s=SYK.' }), { status: 404, headers });
     }
 
     if (!route.snap || Date.now() - route.at > route.ttl) {
