@@ -1391,6 +1391,14 @@
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const norm = (a) => mul(a, 1 / Math.hypot(a[0], a[1], a[2]));
     const narrow = window.matchMedia('(max-width: 900px)');
+    // On trial: the hoop shows only for a browser that has opened the page with ?hoop=1 (remembered; ?hoop=0 turns
+    // it off again). Everyone else gets the hero as it was.
+    let trial = false;
+    try {
+      const want = new URLSearchParams(location.search).get('hoop');
+      if (want === '1') localStorage.setItem('hoop', '1'); else if (want === '0') localStorage.removeItem('hoop');
+      trial = localStorage.getItem('hoop') === '1';
+    } catch (e) {}
     let G = null, items = [], key = '', builtAt = 0, travel = 0, vel = 0, target = 0, last = 0, raf = 0, seen = true, dragging = false;
     const cam = { x: 0, y: 0, tx: 0, ty: 0, hover: false };
 
@@ -1483,7 +1491,7 @@
     function build() {
       sB.innerHTML = ''; sF.innerHTML = ''; items = []; unfit();
       const qs = quotes().filter((q) => Number(q.price) > 0);
-      const on = qs.length >= 6;
+      const on = trial && qs.length >= 6;
       card.classList.toggle('has-hoop', on); grip.hidden = !on;
       if (!on) { G = null; return; }
       const S = shape();
