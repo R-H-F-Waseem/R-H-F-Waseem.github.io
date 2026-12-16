@@ -845,8 +845,10 @@ html:has(dialog[open]) { overflow: hidden; }
 .tile-spark { display: block; grid-column: 1 / -1; width: 100%; height: 22px; margin-top: 5px; overflow: visible; color: color-mix(in srgb, var(--text) 78%, transparent); }
 .tile-spark line { stroke: currentColor; stroke-opacity: 0.35; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 .tile-spark polyline { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.tile-spark.draw polyline { stroke-dasharray: 1; stroke-dashoffset: 1; animation: spark-draw 1.1s ease-out forwards; }
-@keyframes spark-draw { to { stroke-dashoffset: 0; } }
+/* The first time, the line is uncovered from left to right. (Drawing it with a dash pattern left a gap: the
+   stroke keeps its width while the tile stretches the line, and the browser measures the dash before the stretch.) */
+.tile-spark.draw { animation: spark-draw 1.1s ease-out; }
+@keyframes spark-draw { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px 0 -4px 0); } }
 /* A tile whose price just moved: a wash of green or red that fades, and the changed digits roll in. */
 .tile.flash-up::after, .tile.flash-down::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: tile-flash 0.9s ease-out forwards; }
 .tile.flash-up::after { background: var(--up); }
@@ -965,7 +967,7 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tile-spark.draw polyline { animation: none; stroke-dashoffset: 0; }
+  .tile-spark.draw { animation: none; }
   .hoop-read.flick { animation: none; }
   html { scroll-behavior: auto; }
   .rtrack { animation: none; }

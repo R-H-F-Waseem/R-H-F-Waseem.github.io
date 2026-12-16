@@ -1323,7 +1323,7 @@
       <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(t.chg)}</span></span>
       <span class="tile-px">${esc(t.px)}</span>
       ${t.thesis ? `<span class="tile-thesis">${esc(t.thesis)}</span>` : ''}
-      ${hoop.trial ? '<svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline pathLength="1"/></svg>' : ''}
+      ${hoop.trial ? '<svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline/></svg>' : ''}
     </button>`;
   }
   // The tiles are built once; after that, a price change only rewrites the text and colour that
