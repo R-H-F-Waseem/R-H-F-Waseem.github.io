@@ -351,14 +351,10 @@ h1 {
 .hoop-it.mine .hi-s::after { content: '◆'; font-size: 8px; margin-left: 4px; vertical-align: 2px; }
 .hoop-it .up { color: var(--hp-up); }
 .hoop-it .down { color: var(--hp-down); }
-.hi-more, .hi-name { display: none; text-shadow: none; }
-.hi-more { font-family: var(--f-mono); font-size: 12.5px; line-height: 1.25; margin-top: 3px; color: var(--text); }
-.hi-name { font-family: var(--f-sans); font-size: 11px; color: var(--muted); }
-/* Surfaced: lifted out of the ring and squared up to the reader, on a plate, with its price. */
-.hoop-it.up { padding: 6px 10px 7px; background: var(--hp-plate); border-color: var(--hp-edge-o); text-shadow: none; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
-:root[data-theme="light"] .hoop-it.up { border-color: #14171b; box-shadow: 0 10px 24px rgba(20,23,27,.22); }
-.hoop-it.up .hi-more, .hoop-it.up .hi-name { display: block; }
-.hoop-it.up .hi-s i { display: none; }
+/* Surfaced: lit on a snug plate that lies in the ring and is no bigger than the name, so it never covers
+   its neighbours. */
+.hoop-it.up { background: var(--hp-plate); border-color: var(--hp-edge-o); text-shadow: none; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+:root[data-theme="light"] .hoop-it.up { border-color: #14171b; box-shadow: 0 5px 14px rgba(20,23,27,.2); }
 .hoop-grip { position: absolute; z-index: 4; cursor: grab; touch-action: pan-y; outline: none; transform-origin: 0 0; }
 .hoop-grip.drag { cursor: grabbing; }
 .hoop-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
