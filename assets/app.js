@@ -1417,7 +1417,7 @@
     function geometry(S) {
       const w = card.clientWidth, h = card.clientHeight, t = S.ang * Math.PI / 180;
       const d = [Math.cos(t), -Math.sin(t), 0], n = [Math.sin(t), Math.cos(t), 0];
-      const W = 10 + S.rows * S.row, c0 = S.kind === 'corner' ? Math.max(20, h * Math.cos(t) - 0.6 * W) : 20;
+      const W = 10 + S.rows * S.row, c0 = S.kind === 'corner' ? Math.max(20, Math.min(146, h * Math.cos(t) - 0.6 * W)) : 20;   // capped, so a tall card does not grow the hoop and squeeze its own text
       let uT = -1e9, uB = 1e9;
       for (let i = 0; i <= 20; i++) {
         const o = c0 + W * i / 20;
@@ -1469,7 +1469,16 @@
         card.style.marginLeft = -minX > 22 ? Math.ceil(-minX - 22) + 'px' : '';
         text.style.paddingLeft = Math.round(maxX + 30) + 'px';
         intro.style.setProperty('--hoop-x', Math.round(maxX + 30) + 'px');
-      } else text.style.paddingTop = Math.ceil(maxY + 14) + 'px';
+        // The readout fills the corner the hoop leaves. Find the hoop's outer edge on the card, then the largest
+        // size at which the readout's lines (which shorten downwards) still stop short of it, and how long the
+        // bar and the day line can run at their own height.
+        const edge = Array.from({ length: 41 }, (_, i) => { const q = at(G.c0, i / 40 * Math.PI); return [q[0] - M, q[1] - M]; });
+        const free = (y) => { let x = maxX; for (let i = 0; i < 40; i++) { const a = edge[i], b = edge[i + 1]; if ((a[1] - y) * (b[1] - y) <= 0 && a[1] !== b[1]) x = Math.min(x, a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])); } return x - 18; };
+        const lines = [[176, 50], [152, 70], [112, 92], [112, 108]];   // right end and bottom of each line at normal size
+        let k = 0.9; while (k < 1.7 && lines.every(([x, y]) => 20 + (k + 0.05) * x <= free(15 + (k + 0.05) * y))) k += 0.05;
+        read.style.zoom = k.toFixed(2);
+        read.style.setProperty('--hr-w', Math.round(Math.max(96, Math.min(230, (free(15 + k * 108) - 20) / k))) + 'px');
+      } else { text.style.paddingTop = Math.ceil(maxY + 14) + 'px'; read.style.zoom = ''; read.style.removeProperty('--hr-w'); }
     }
     function unfit() {
       card.style.marginTop = card.style.marginLeft = text.style.paddingLeft = text.style.paddingTop = '';
@@ -1827,7 +1836,7 @@
       if (movedPx <= 5 && tap) {
         // On a touch screen the first tap lights a name and the second opens it.
         if (downEl && downTouch && !downEl.held) surface(downEl);
-        else if (downEl) openSheet(downEl.sym, grip);
+        else if (downEl) openSheet(downEl.sym, downEl.el);   // focus comes back to the name, not to the whole ring
         else if (downTouch) items.forEach(sink);
       } else if (it) {
         const span = Math.max(16, performance.now() - (carry.length ? carry[0][0] : 0)) / 1000, lim = (v, m) => Math.max(-m, Math.min(m, v));
@@ -1857,7 +1866,7 @@
     function clockHTML() {
       const o = {}; dayFmt.formatToParts(new Date()).forEach((p) => { o[p.type] = p.value; });
       const mins = (Number(o.hour) % 24) * 60 + Number(o.minute), state = $('#session').dataset.state || 'closed', left = 960 - mins, wait = 570 - mins;
-      const note = state === 'open' ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : state === 'pre' ? `opens in ${Math.floor(wait / 60)}h ${wait % 60}m` : 'Regular session 9:30 to 4:00';
+      const note = state === 'open' ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : state === 'pre' ? `opens in ${Math.floor(wait / 60)}h ${wait % 60}m` : 'Session 9:30 to 4:00';
       const fr = state === 'open' ? (mins - 570) / 390 : state === 'after' ? 1 : 0;
       return `<div class="hr-a"><div class="hr-k"><span class="hr-dot ${state}">●</span> ${esc($('#sessionLabel').textContent)}</div>`
         + `<div class="hr-big hr-time">${String(Number(o.hour) % 24).padStart(2, '0')}:${o.minute}<span>:${o.second}</span><small>ET</small></div></div>`
@@ -1879,12 +1888,12 @@
     // A name's day: the line comes from the relay's one-day chart, shared with the quote sheet's cache.
     function line(sym) {
       const hit = chartCache.get(sym + '|1d'), d = hit && hit.data;
-      if (!d || !d.points || d.points.length < 2) return '<svg class="hr-line" viewBox="0 0 104 30"></svg>';
+      if (!d || !d.points || d.points.length < 2) return '<svg class="hr-line" viewBox="0 0 104 30" preserveAspectRatio="none"></svg>';
       const ys = d.points.map((p) => p[1]), base = d.prevClose || d.base || ys[0], lo = Math.min(base, ...ys), hi = Math.max(base, ...ys), Y = (v) => (30 - (v - lo) / (hi - lo || 1) * 30).toFixed(1);
       // During the session the line fills the day from left to right; afterwards it spans the whole width.
       const span = d.session && d.session.end > d.session.start ? [d.session.start, d.session.end] : [d.points[0][0], d.points[d.points.length - 1][0]];
       const X = (t) => (Math.max(0, Math.min(1, (t - span[0]) / (span[1] - span[0] || 1))) * 104).toFixed(1);
-      return `<svg class="hr-line ${ys[ys.length - 1] >= base ? 'up' : 'down'}" viewBox="0 0 104 30"><line x1="0" x2="104" y1="${Y(base)}" y2="${Y(base)}"/><polyline points="${d.points.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ')}"/></svg>`;
+      return `<svg class="hr-line ${ys[ys.length - 1] >= base ? 'up' : 'down'}" viewBox="0 0 104 30" preserveAspectRatio="none"><line x1="0" x2="104" y1="${Y(base)}" y2="${Y(base)}"/><polyline points="${d.points.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ')}"/></svg>`;
     }
     function chartHTML(sym) {
       const q = quoteFor(sym);
