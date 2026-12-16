@@ -66,40 +66,49 @@
   "quotes": [
     {
       "symbol": "^GSPC",
-      "label": "S&P 500"
+      "label": "S&P 500",
+      "news": "^GSPC,SPY"
     },
     {
       "symbol": "^IXIC",
-      "label": "Nasdaq"
+      "label": "Nasdaq",
+      "news": "^IXIC,QQQ"
     },
     {
       "symbol": "^DJI",
-      "label": "Dow"
+      "label": "Dow",
+      "news": "^DJI,DIA"
     },
     {
       "symbol": "^RUT",
-      "label": "Russell 2000"
+      "label": "Russell 2000",
+      "news": "^RUT,IWM"
     },
     {
       "symbol": "^VIX",
-      "label": "VIX"
+      "label": "VIX",
+      "news": "^VIX,VIXY"
     },
     {
       "symbol": "^TNX",
       "label": "US 10Y",
-      "kind": "yield"
+      "kind": "yield",
+      "news": "^TNX,TLT,IEF"
     },
     {
       "symbol": "GC=F",
-      "label": "Gold"
+      "label": "Gold",
+      "news": "GC=F,GLD"
     },
     {
       "symbol": "CL=F",
-      "label": "WTI crude"
+      "label": "WTI crude",
+      "news": "CL=F,USO"
     },
     {
       "symbol": "BTC-USD",
-      "label": "Bitcoin"
+      "label": "Bitcoin",
+      "news": "BTC-USD,IBIT"
     },
     {
       "symbol": "SYK",

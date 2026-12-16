@@ -42,7 +42,7 @@ jobs:
           wranglerVersion: '4'
           command: deploy
 
-      - name: Check that /quotes, /news and /chart answer
+      - name: Check that /quotes, /news, /chart and /headlines answer
         run: |
           base=https://quote-relay.rhf-h-waseem.workers.dev
           sleep 10
@@ -79,3 +79,20 @@ jobs:
           done
           [ "$code" = 400 ] || { echo "::error::/chart accepted a symbol that is not on the list (HTTP $code)"; exit 1; }
           echo "/chart refuses symbols that are not on the list: HTTP $code"
+          # Headlines: how many Yahoo has for each symbol on the list. A symbol with none is reported, not failed.
+          syms=$(python3 -c 'import json; print("\n".join(q["label"] for q in json.load(open("feed/sources.json"))["quotes"]))')
+          answered=0; report=""
+          while IFS= read -r label; do
+            q=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$label")
+            n=""
+            for try in 1 2 3; do
+              body=$(curl -sS --max-time 30 -H "Origin: https://r-h-f-waseem.github.io" "$base/headlines?s=$q" || true)
+              n=$(printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("%d (%s)" % (len(d["items"]), d["asked"]))' 2>/dev/null || true)
+              [ -n "$n" ] && break
+              sleep 10
+            done
+            [ -n "$n" ] && answered=$((answered+1))
+            report="$report   $label: ${n:-no answer: ${body:0:120}}"$'\n'
+          done <<< "$syms"
+          echo "/headlines answered for $answered symbols:"; printf '%s' "$report"
+          [ "$answered" -gt 0 ] || { echo "::error::/headlines did not answer for any symbol"; exit 1; }
