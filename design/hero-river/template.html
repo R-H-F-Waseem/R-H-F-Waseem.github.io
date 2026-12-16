@@ -262,6 +262,8 @@ html, body { overflow-x: clip; }
 :root[data-ring][data-theme="light"] { --haze: rgba(60,80,100,.07); --scan: rgba(20,23,27,.06); --glow-o: rgba(143,98,8,.16); --glow-i: rgba(20,23,27,.08); }
 :root[data-ring] .shade { display: none; }
 :root[data-ring] .it:not(.up) { padding: 1px 5px; }
+/* Frame matched to the live page: ribbons 69 px, nav 52 px. The live gap above the card is 14 px; the hoop needs 128. */
+:root[data-ring] .ribbon { height: 69px; }
 @media (min-width: 901px) { :root[data-ring] .desk { padding-top: 128px; } }
 :root[data-ring] .sf.sf.sf.slat { opacity: var(--lit); background:
     linear-gradient(90deg, var(--eo) 0 1.5px, transparent 1.5px calc(100% - 1.5px), var(--ei) calc(100% - 1.5px)),
@@ -348,7 +350,7 @@ html, body { overflow-x: clip; }
   // you see), g = clearance outside the card, K = panels. Its ends are square, so it must clear the card's
   // edges across its whole width: that is why it is one lane wide.
   VS.e = { css: 'd', ang: 16, nl: 3, lane: 30, pad: 5, fs: 17, phLane: 34, phFs: 20, B: 26, c0: 30, axis: 'beside', bill: true, drift: null, phAng: 11, free: true,
-    sizes: [[24, 'mine', 6], [19, 'rest', 9], [15, 'all', 22], [12, 'all', 40]], phSizes: [[22, 'mine', 3], [18, 'rest', 6], [15, 'all', 30], [12, 'all', 30]],
+    rows: 3, fs2: [13, 25], phFs2: [13, 22],
     ring: { D: 110, k: 0.6, g: 5, K: 40 }, phRing: { D: 44, k: 0.5, g: 5, K: 30 } };
   const NT = 160;
   function ringAt(o, f) {
@@ -622,24 +624,38 @@ html, body { overflow-x: clip; }
       const L = G.rU.L, Wi = W - 2 * PAD, ln = { k: 0, lp: loopAt(G.c0 + W / 2), drift: 0, dd: 0, sp: 1 }, placed = [];
       lanes = [ln];
       const arc = (a, b) => { const x = Math.abs(a - b) % L; return Math.min(x, L - x); };
-      const fits = (c, s0, v0, w, h) => placed.every((q) => (q.c !== c || arc(q.s, s0) > L * 0.16)
-        && (arc(q.s, s0) > (q.w + w) / 2 + GAPS || v0 + h + GAPV <= q.v || q.v + q.h + GAPV <= v0));
-      const GAPS = G.ph ? 7 : 9, GAPV = -2, sizes = G.ph ? V.phSizes : V.sizes; let turn = 0;
-      sizes.forEach(([fs, who, cap]) => {
-        const pool = ORDER.filter((c) => who === 'mine' ? MINE.has(c) : who === 'rest' ? !MINE.has(c) : true);
-        for (let n = 0, miss = 0; n < cap && miss < pool.length && items.length < 62;) {
-          const c = pool[turn++ % pool.length], tmp = document.createElement('div'); tmp.innerHTML = itemHTML(c);
-          const el = tmp.firstChild; el.style.setProperty('--its', fs + 'px'); sceneF.appendChild(el);
-          const w = el.offsetWidth, h = el.offsetHeight; let ok = null;
-          for (let t = 0; t < 40 && !ok && h <= Wi; t++) { const s0 = rnd() * L, v0 = rnd() * (Wi - h); if (fits(c, s0, v0, w, h)) ok = [s0, v0]; }
-          // random drops jam at about half full, so after that sweep the whole hoop for any gap this name fits
-          for (let i = 0, s1 = rnd() * L; i < L / 5 && !ok && h <= Wi; i++) for (let v0 = 0; v0 <= Wi - h && !ok; v0 += 3) { const s0 = (s1 + i * 5) % L; if (fits(c, s0, v0, w, h)) ok = [s0, v0]; }
-          if (!ok) { el.remove(); miss++; continue; }
-          miss = 0; n++; placed.push({ c, s: ok[0], v: ok[1], w, h });
-          items.push({ el, ln, flp: loopAt(G.c0 + PAD + ok[1] + h / 2), base: ok[0], off: 0, offTo: null, held: false, lift: 0, liftTo: 0,
-            bob: 0, inFront: true, wd: w, ht: h, code: c, prevS: null });
+      // Loose rows, not lanes. Each row is filled all the way round, so the hoop is evenly covered, but every
+      // name sits at a random height within its row and the gaps between names are uneven. A name's size is
+      // its day move: the biggest mover of the day is largest, a flat name is smallest.
+      const rows = G.ph ? 2 : V.rows, rowH = Wi / rows, [fsMin, fsMax] = G.ph ? V.phFs2 : V.fs2, GAP = G.ph ? 12 : 14;
+      const top = Math.max(...ORDER.map((c) => Math.abs(bySym[c].pct)), 0.01);
+      const fsOf = (c) => Math.round(fsMin + (fsMax - fsMin) * Math.sqrt(Math.abs(bySym[c].pct) / top));
+      const clear = (s0, v0, w, h) => placed.every((q) => arc(q.s, s0) > (q.w + w) / 2 + 6 || v0 + h <= q.v + 1 || q.v + q.h <= v0 + 1);
+      const size = {}; ORDER.forEach((c) => { const tmp = document.createElement('div'); tmp.innerHTML = itemHTML(c); const el = tmp.firstChild;
+        el.style.setProperty('--its', fsOf(c) + 'px'); sceneF.appendChild(el); size[c] = [el.offsetWidth, el.offsetHeight]; el.remove(); });
+      const far = (c, s0) => Math.min(L, ...placed.filter((q) => q.c === c).map((q) => arc(q.s, s0)));
+      for (let r = 0; r < rows; r++) {
+        const row = [], start = rnd() * L; let used = 0;
+        for (;;) {                                      // next name: the one whose nearest twin on the hoop is furthest from here
+          const here = (c) => (start + used + row.length * GAP * 1.5 + size[c][0] / 2) % L;
+          const c = ORDER.map((x) => [far(x, here(x)) + rnd() * L * 0.06, x]).sort((x, y) => y[0] - x[0])[0][1], [w, h] = size[c];
+          if (used + w + GAP > L) break;
+          const tmp = document.createElement('div'); tmp.innerHTML = itemHTML(c);
+          const el = tmp.firstChild; el.style.setProperty('--its', fsOf(c) + 'px'); sceneF.appendChild(el);
+          row.push({ c, el, w, h, g: 0.45 + rnd() * 1.1 }); placed.push({ c, s: here(c), v: -999, w: 0, h: 0, tmp: 1 }); used += w;
         }
-      });
+        for (let i = placed.length - 1; i >= 0; i--) if (placed[i].tmp) placed.splice(i, 1);
+        let at = start;
+        const spare = L - used, gsum = row.reduce((t, q) => t + q.g, 0);
+        row.forEach((q) => {
+          const s0 = (at + q.w / 2) % L, mid = r * rowH + (rowH - q.h) / 2, slack = Math.max(2, (rowH - q.h) / 2 + 4);
+          let v0 = mid; for (let t = 0; t < 8; t++) { const v1 = Math.min(Wi - q.h, Math.max(0, mid + (rnd() * 2 - 1) * slack)); if (clear(s0, v1, q.w, q.h)) { v0 = v1; break; } }
+          at += q.w + spare * q.g / gsum;
+          placed.push({ c: q.c, s: s0, v: v0, w: q.w, h: q.h });
+          items.push({ el: q.el, ln, flp: loopAt(G.c0 + PAD + v0 + q.h / 2), base: s0, off: 0, offTo: null, held: false, lift: 0, liftTo: 0,
+            bob: 0, inFront: true, wd: q.w, ht: q.h, code: q.c, prevS: null });
+        });
+      }
     }
     if (!free) lanes.forEach((ln) => {
       const count = Math.max(3, Math.floor(ln.lp.L / pitch)), sp = ln.lp.L / count;

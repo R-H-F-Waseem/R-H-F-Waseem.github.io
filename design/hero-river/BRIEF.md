@@ -157,6 +157,25 @@ The owner asked for the names to flow with no lanes, filling gaps while staying 
   turns at one speed. A surfaced name swims back to its own gap on release.
 - 85 elements in the scene, 60 fps in headless Chromium.
 
+## Seventh pass: loose rows, sized by the day's move
+
+The owner found the free packing uneven (names bunched toward the top) and liked the mixed sizes,
+asking for size to follow the day's move.
+
+- **Three loose rows.** Each row is filled all the way round, so coverage is even. Within its row
+  every name sits at a random height and the gaps between names are uneven.
+- **Size is the day's move:** 13 px for a flat name up to 25 px for the day's biggest mover
+  (square-root scale against the largest move among the 16). Amber still marks the owner's names.
+- **Twins kept apart:** each next name is the one whose nearest copy on the hoop is furthest away.
+- 51 names, 91 elements, 60 fps in headless Chromium.
+- When this ships, sizes must be set from the feed at load and only change while a name is on
+  the far side, or names will jump width in view.
+
+**Measured on the live page at 1440 px:** ribbons 69 px, nav 52 px, then a 14 px gap; the hero
+card is 1022 x 223 at x 28; text starts at x 55; the thesis board starts at y 370.
+`stills-direction-e-page.png` shows the hoop in that frame. The hoop needs 128 px above the card
+(live: 14) and the card grows to 307 px, so the thesis board moves down about 200 px.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.
