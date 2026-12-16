@@ -285,7 +285,10 @@ button { font: inherit; color: inherit; }
 main { display: block; }
 .desk { padding: 14px var(--gutter) var(--gutter); display: grid; gap: 12px; }
 .intro { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 12px; }
-.intro-id { padding: 16px clamp(18px, 2.2vw, 26px); display: grid; gap: 8px; align-content: center; }
+/* The card must not make a stacking context (no z-index, transform, filter or opacity here), or the hoop's
+   far side stops sitting underneath it. */
+.intro-id { position: relative; display: grid; }
+.intro-text { position: relative; z-index: 3; padding: 16px clamp(18px, 2.2vw, 26px); display: grid; gap: 8px; align-content: center; }
 .eyebrow {
   font-family: var(--f-mono); font-size: 12px; color: var(--accent);
   letter-spacing: 0.08em; text-transform: uppercase;
@@ -297,6 +300,80 @@ h1 {
 }
 .lede { max-width: 110ch; color: var(--muted); font-size: 16px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; }
+
+/* ── The hoop ─────────────────────────────────────────
+   A rigid ring of light carrying today's names, hung on the card. It is built from flat panels and
+   plain buttons with 3D transforms; app.js works out where everything goes. Amber means my names. */
+.intro-id {
+  --hp-ink: #e6eef4; --hp-mine: #f5b544; --hp-up: #45d68a; --hp-down: #ff6e69;
+  --hp-edge-o: rgba(245,181,68,.95); --hp-edge-i: rgba(205,228,242,.6);
+  --hp-haze: rgba(190,220,240,.06); --hp-scan: rgba(205,228,245,.07); --hp-glow-o: rgba(245,181,68,.22); --hp-glow-i: rgba(190,220,240,.14);
+  --hp-plate: rgba(9,13,18,.97);
+}
+:root[data-theme="light"] .intro-id {
+  --hp-ink: #14171b; --hp-mine: #8f6208; --hp-up: #11743f; --hp-down: #b3261e;
+  --hp-edge-o: rgba(143,98,8,.95); --hp-edge-i: rgba(20,23,27,.45);
+  --hp-haze: rgba(60,80,100,.07); --hp-scan: rgba(20,23,27,.06); --hp-glow-o: rgba(143,98,8,.16); --hp-glow-i: rgba(20,23,27,.08);
+  --hp-plate: #ffffff;
+}
+/* The hoop's layers reach past the card; clipping here stops that from making the page scroll sideways. */
+.desk { overflow-x: clip; }
+.hoop-layer { position: absolute; pointer-events: none; display: none; }
+.has-hoop .hoop-layer { display: block; }
+.hoop-back { z-index: -1; }
+.hoop-front { z-index: 5; }
+.hoop-scene { position: absolute; inset: 0; transform-style: preserve-3d; }
+.hoop-scene > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; backface-visibility: visible; }
+.hoop-panel {
+  width: 100px; height: 100px; opacity: var(--lit, 1);
+  background:
+    linear-gradient(90deg, var(--hp-edge-o) 0 1.5px, transparent 1.5px calc(100% - 1.5px), var(--hp-edge-i) calc(100% - 1.5px)),
+    linear-gradient(90deg, var(--hp-glow-o), transparent 30% 70%, var(--hp-glow-i)),
+    repeating-linear-gradient(90deg, var(--hp-scan) 0 1px, transparent 1px 4px),
+    linear-gradient(var(--hp-haze), var(--hp-haze));
+}
+.hoop-it {
+  display: grid; justify-items: start; align-content: center; padding: 1px 5px; border: 1px solid transparent; border-radius: 3px;
+  background: none; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; will-change: transform;
+  color: var(--hp-ink);
+  text-shadow: -0.6px 0 rgba(255,120,90,.35), 0.6px 0 rgba(120,220,255,.45), 0 0 11px rgba(200,230,250,.6);
+}
+.hoop-it.mine { color: var(--hp-mine); text-shadow: 0 0 12px rgba(245,181,68,.75); }
+/* Names on the far side are dim already; dropping their glow there halves what the browser has to blend. */
+.hoop-back .hoop-it, .hoop-back .hoop-it.mine { text-shadow: none; }
+.hoop-back .hoop-panel { background:
+    linear-gradient(90deg, var(--hp-edge-o) 0 1.5px, transparent 1.5px calc(100% - 1.5px), var(--hp-edge-i) calc(100% - 1.5px)),
+    linear-gradient(var(--hp-haze), var(--hp-haze)); }
+:root[data-theme="light"] .hoop-it, :root[data-theme="light"] .hoop-it.mine { text-shadow: none; }
+.hoop-front .hoop-it.live { pointer-events: auto; }
+.hi-s { font-family: var(--f-cond); font-weight: 700; font-size: var(--fs, 16px); letter-spacing: 0.06em; line-height: 1.05; }
+.hi-s i { font-style: normal; font-size: 9px; margin-left: 4px; vertical-align: 2px; }
+.hoop-it.mine .hi-s::after { content: '◆'; font-size: 8px; margin-left: 4px; vertical-align: 2px; }
+.hoop-it .up { color: var(--hp-up); }
+.hoop-it .down { color: var(--hp-down); }
+.hi-more, .hi-name { display: none; text-shadow: none; }
+.hi-more { font-family: var(--f-mono); font-size: 12.5px; line-height: 1.25; margin-top: 3px; color: var(--text); }
+.hi-name { font-family: var(--f-sans); font-size: 11px; color: var(--muted); }
+/* Surfaced: lifted out of the ring and squared up to the reader, on a plate, with its price. */
+.hoop-it.up { padding: 6px 10px 7px; background: var(--hp-plate); border-color: var(--hp-edge-o); text-shadow: none; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+:root[data-theme="light"] .hoop-it.up { border-color: #14171b; box-shadow: 0 10px 24px rgba(20,23,27,.22); }
+.hoop-it.up .hi-more, .hoop-it.up .hi-name { display: block; }
+.hoop-it.up .hi-s i { display: none; }
+.hoop-grip { position: absolute; z-index: 4; cursor: grab; touch-action: pan-y; outline: none; transform-origin: 0 0; }
+.hoop-grip.drag { cursor: grabbing; }
+.hoop-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+/* With the hoop round the card's lower-left corner (wide screens): the card hangs lower and steps in, the name
+   sits on the card's top edge, and there is room under the hero for the hoop's lower tip. */
+.intro.hoop-corner { margin-bottom: 48px; }
+.hoop-corner .intro-text { padding-top: 46px; align-content: start; }
+.hoop-corner .intro-text h1 {
+  position: absolute; left: calc(var(--hoop-x) - 14px); bottom: calc(100% - 0.56em); margin: 0; padding: 0 14px;
+  font-size: 3.9rem; white-space: nowrap;
+  background: linear-gradient(180deg, var(--bg) 0 calc(0.44em + 0.5px), var(--panel) calc(0.44em + 0.5px));
+}
+.hoop-corner .actions { gap: 8px; }
+.hoop-corner .actions .btn { padding-left: 14px; padding-right: 14px; }
 
 /* ── Workspace ────────────────────────────────────── */
 .workspace {
