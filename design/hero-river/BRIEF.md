@@ -128,6 +128,21 @@ reads as bent glass. They asked for a ring that wraps the edge, as large as it n
   A 44 px band is what fits. Phones keep two lanes.
 - The hoop rises about 40 px above the card, so the hero needs that much room above it.
 
+## Fifth pass: the large hoop
+
+The owner liked the hoop and asked for it much bigger and fully populated, free to move it or
+change the angle. `?v=e` is now this version.
+
+- **16°, not 32°.** A shallower hoop needs less room on the left (width x sin of the angle), which
+  is what lets it carry three lanes: 100 px wide, about 540 px long, 17 px names.
+- **It needs about 115 px of clear space above the card**, where the far side of the hoop shows.
+- **Text stands to the right of the hoop** on one left edge. The column is about 480 px wide, so
+  the lede runs to three lines and the third button wraps.
+- **About 40 slots for 16 names**, so each name is on the hoop two or three times. Front and far
+  side can show the same name at once. No repeats would need about 40 symbols.
+- 76 elements in the scene, 60 fps in headless Chromium.
+- At 1440 px the hoop's left tip is cut by the screen edge by a few px.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

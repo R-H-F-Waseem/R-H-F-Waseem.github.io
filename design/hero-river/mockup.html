@@ -267,6 +267,7 @@ html, body { overflow-x: clip; }
 :root[data-ring] { --haze: rgba(190,220,240,.06); --scan: rgba(205,228,245,.07); --glow-o: rgba(245,181,68,.22); --glow-i: rgba(190,220,240,.14); }
 :root[data-ring][data-theme="light"] { --haze: rgba(60,80,100,.07); --scan: rgba(20,23,27,.06); --glow-o: rgba(143,98,8,.16); --glow-i: rgba(20,23,27,.08); }
 :root[data-ring] .shade { display: none; }
+@media (min-width: 901px) { :root[data-ring] .desk { padding-top: 128px; } }
 :root[data-ring] .sf.sf.sf.slat { opacity: var(--lit); background:
     linear-gradient(90deg, var(--eo) 0 1.5px, transparent 1.5px calc(100% - 1.5px), var(--ei) calc(100% - 1.5px)),
     linear-gradient(90deg, var(--glow-o), transparent 30% 70%, var(--glow-i)),
@@ -351,13 +352,14 @@ html, body { overflow-x: clip; }
   // ring: a rigid elliptical hoop. D = depth toward the reader, k = lean (how much of the hoop's roundness
   // you see), g = clearance outside the card, K = panels. Its ends are square, so it must clear the card's
   // edges across its whole width: that is why it is one lane wide.
-  VS.e = { css: 'd', nl: 1, lane: 34, pad: 5, fs: 20, B: 26, c0: 112, axis: 'one', bill: true, drift: null, phAng: 11,
-    ring: { D: 104, k: 0.62, g: 6, K: 44 }, phRing: { D: 44, k: 0.5, g: 5, K: 30 } };
+  VS.e = { css: 'd', ang: 16, nl: 3, lane: 30, pad: 5, fs: 17, phLane: 34, phFs: 20, B: 26, c0: 30, axis: 'beside', bill: true, drift: [0.86, 1.14, 0.95], phAng: 11,
+    ring: { D: 110, k: 0.6, g: 5, K: 40 }, phRing: { D: 44, k: 0.5, g: 5, K: 30 } };
   const NT = 160;
   function ringAt(o, f) {
     const R = G.ring, z = R.D * Math.sin(f), q = add(mul(G.n, o + R.k * z), mul(G.d, G.rU.uc + G.rU.a * Math.cos(f)));
     return [q[0] + M, q[1] + M, z];
   }
+  let belowH = 120, besideX = 500;
   let V = VS[''];
   const $ = (s) => document.querySelector(s);
   const root = document.documentElement;
@@ -394,7 +396,7 @@ html, body { overflow-x: clip; }
 
   function geometry() {
     const ph = phone();
-    const w = card.clientWidth, h = card.clientHeight, ang = ph ? V.phAng : 32, t = ang * Math.PI / 180;
+    const w = card.clientWidth, h = card.clientHeight, ang = ph ? V.phAng : (V.ang || 32), t = ang * Math.PI / 180;
     const nl = ph ? 2 : NL_DESK;
     return { ph, w, h, ang, nl, d: [Math.cos(t), -Math.sin(t), 0], n: [Math.sin(t), Math.cos(t), 0],
       c0: ph ? 20 : (V.c0 || 30), ring: V.ring ? (ph ? V.phRing : V.ring) : null, bow: V.bow ? (ph ? V.phBow : V.bow) : 0, W: PAD * 2 + nl * LANE, B: ph ? Math.min(B, 18) : B, ns: ph ? NS_PHONE : NS_DESK };
@@ -444,6 +446,8 @@ html, body { overflow-x: clip; }
     const cs = getComputedStyle(text);
     const ox = parseFloat(cs.paddingLeft), oy = parseFloat(cs.paddingTop), tw = text.clientWidth - ox - parseFloat(cs.paddingRight);
     const { n, c0, W } = G, cI = c0 + W + (G.ph ? 16 : 22);
+    if (!G.ph && V.axis === 'below') { flt.style.cssText = `display:block;width:100%;height:${belowH}px`; return; }
+    if (!G.ph && V.axis === 'beside') { flt.style.cssText = 'display:none'; text.style.paddingLeft = besideX + 'px'; return; }
     if (!G.ph && V.axis !== 'wrap') {
       const xAt = (y) => (cI + G.bow * 0.5 + (G.ring ? G.ring.k * G.ring.D * 0.8 : 0) - n[1] * y) / n[0], x1 = Math.max(ox, xAt(oy));   // where the band's clearance line is at height y
       flt.style.cssText = 'display:none'; text.style.paddingLeft = x1 + 'px';
@@ -549,6 +553,14 @@ html, body { overflow-x: clip; }
       for (let i = 0; i <= NT; i++) { const f = i / NT * 2 * Math.PI, c = [a * Math.cos(f), R.D * Math.sin(f)];
         if (q) L += Math.hypot(c[0] - q[0], (c[1] - q[1]) * Math.hypot(1, R.k)); tab[i] = L; q = c; }
       G.rU = { uc: (uT + uB) / 2, a, tab, L };
+      if (!G.ph && V.axis === 'beside') {               // the text stands to the right of the hoop, on one edge
+        let right = 0; for (let i = 0; i <= 40; i++) right = Math.max(right, ringAt(G.c0 + W, i / 40 * Math.PI)[0] - M);
+        besideX = Math.round(right + 30); text.style.paddingLeft = besideX + 'px';
+      }
+      if (!G.ph && V.axis === 'below') {                // the text starts under the lowest point of the hoop's near side
+        let low = 0; for (let i = 0; i <= 40; i++) low = Math.max(low, ringAt(G.c0 + W, i / 40 * Math.PI)[1] - M);
+        belowH = Math.round(low + 14 - parseFloat(getComputedStyle(text).paddingTop)); flt.style.height = belowH + 'px';
+      }
       for (let i = 0; i < R.K; i++) {                     // identical panels: every seam meets exactly
         const f0 = i / R.K * 2 * Math.PI, f1 = (i + 1) / R.K * 2 * Math.PI, A = ringAt(G.c0, f0), A1 = ringAt(G.c0, f1), C = ringAt(G.c0 + W, f0);
         const X = mul([C[0] - A[0], C[1] - A[1], C[2] - A[2]], 0.01), Y = mul([A1[0] - A[0], A1[1] - A[1], A1[2] - A[2]], 0.01), N = norm(cross(X, Y));
