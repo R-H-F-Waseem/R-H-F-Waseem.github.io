@@ -232,6 +232,14 @@ five pieces of work as short labels. A hoop's length is set by how far it sits f
 so this one is about 150 px long and shows one label on its face at a time. News headlines will
 not fit on it.
 
+**A readout in the corner** (the owner dropped the second band and asked what could fill the
+card's top-left corner above the hoop). `fill-readout.png`, `fill-readout-hover.png`, `&read=1`.
+The corner shows one name large: symbol, day change, price, label and a small intraday line.
+At rest it is SYK, the flagship; pointing at a name on the band puts that name on the readout,
+and the surfaced name on the band then shows only its symbol. The readout's lines shorten going
+down to follow the hoop's edge. The intraday line in the mockup is a stand-in (a fixed random
+walk ending on the day change); the site would draw it from the relay's chart data.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.
