@@ -105,14 +105,22 @@
 <!-- DESK: who this is, then the workstation -->
 <section class="desk" id="desk">
   <div class="intro">
-    <div class="panel intro-id">
-      <p class="eyebrow">Financial analyst · Options trader · Data analyst</p>
-      <h1>Harris Waseem</h1>
-      <p class="lede">I build valuation models, write up trades, and test ideas with data. This desk holds the work: a Stryker DCF and M&amp;A white paper, a trading report, a SaaS plan, and a semester of econometrics.</p>
-      <div class="actions">
-        <a class="btn btn-accent" href="#research">Open the research</a>
-        <a class="btn" href="downloads/Harris_Waseem_Resume.pdf" download>Download resume</a>
-        <a class="btn btn-ghost" href="#contact">Get in touch</a>
+    <div class="panel intro-id" id="hero">
+      <!-- The hoop: a ring of today's names round the card's corner. Drawn by app.js once prices arrive;
+           the far side sits in a layer under the card, the near side in one over it. -->
+      <div class="hoop-layer hoop-back" aria-hidden="true"><div class="hoop-scene"></div></div>
+      <div class="hoop-layer hoop-front"><div class="hoop-scene"></div></div>
+      <div class="hoop-grip" id="hoopGrip" tabindex="0" role="group" aria-roledescription="ticker hoop" hidden
+           aria-label="Ticker hoop. Left and right arrows turn it, Enter opens the name at the front."></div>
+      <div class="intro-text">
+        <p class="eyebrow">Financial analyst · Options trader · Data analyst</p>
+        <h1>Harris Waseem</h1>
+        <p class="lede">I build valuation models, write up trades, and test ideas with data. This desk holds the work: a Stryker DCF and M&amp;A white paper, a trading report, a SaaS plan, and a semester of econometrics.</p>
+        <div class="actions">
+          <a class="btn btn-accent" href="#research">Open the research</a>
+          <a class="btn" href="downloads/Harris_Waseem_Resume.pdf" download>Download resume</a>
+          <a class="btn btn-ghost" href="#contact">Get in touch</a>
+        </div>
       </div>
     </div>
     <div class="panel intro-acct">

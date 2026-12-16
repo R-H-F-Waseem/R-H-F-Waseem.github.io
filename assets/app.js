@@ -206,6 +206,7 @@
     fillRow($('#miniRibbon .rtrack'), mini, 45);
     syncStale();
     renderBoard();
+    hoop.sync();
   }
 
   // During market hours, a quote feed older than this is called stale rather than delayed.
@@ -312,6 +313,7 @@
     if (syms.includes('SYK') && redrawCharts) redrawCharts();
     syncStale();
     renderBoard(went);
+    hoop.sync();
     if (sheet.open && syms.includes(sh.sym)) {
       paintSheetQuote();
       if (sh.range === '1d' && sh.hover < 0) drawSheetChart();
@@ -1368,6 +1370,355 @@
     const metaEl = $('#boardMeta');
     if (metaEl.innerHTML !== meta) metaEl.innerHTML = meta;
   }
+
+  // ───────────────────────── Hero hoop ─────────────────────────
+  // A ring of today's names hung on the identity card. On a wide card it wraps the lower-left corner at
+  // 35°; on a narrow one it lies across the top. The ring is a rigid ellipse: its near side floats over
+  // the card and its far side passes behind it, drawn in a layer under the card. Names sit in loose rows,
+  // sized by the day's move; mine are amber. Hover or tap one and it squares up with its price; click and
+  // it opens the quote sheet; drag the ring and it coasts. Nothing here asks the network for anything.
+  const hoop = (() => {
+    const card = $('#hero');
+    if (!card || !window.requestAnimationFrame) return { sync() {} };
+    const intro = card.parentNode, text = $('.intro-text', card), grip = $('#hoopGrip');
+    const back = $('.hoop-back', card), front = $('.hoop-front', card), sB = $('.hoop-scene', back), sF = $('.hoop-scene', front);
+    const SHORT = { 'S&P 500': 'SPX', Nasdaq: 'COMP', Dow: 'DJIA', 'Russell 2000': 'RUT', 'US 10Y': 'US10Y', Gold: 'GOLD', 'WTI crude': 'WTI', Bitcoin: 'BTC' };
+    const mine = (sym) => { const c = coverage[sym]; return !!c && (c.group === 'traded' || !!c.anchor); };
+    const M = 90, NT = 160, CRUISE = 26, LIFT = 16;
+    const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const norm = (a) => mul(a, 1 / Math.hypot(a[0], a[1], a[2]));
+    const narrow = window.matchMedia('(max-width: 900px)');
+    // On trial: the hoop shows only for a browser that has opened the page with ?hoop=1 (remembered; ?hoop=0 turns
+    // it off again). Everyone else gets the hero as it was.
+    let trial = false;
+    try {
+      const want = new URLSearchParams(location.search).get('hoop');
+      if (want === '1') localStorage.setItem('hoop', '1'); else if (want === '0') localStorage.removeItem('hoop');
+      trial = localStorage.getItem('hoop') === '1';
+    } catch (e) {}
+    let G = null, items = [], key = '', builtAt = 0, travel = 0, vel = 0, target = 0, last = 0, raf = 0, seen = true, dragging = false;
+    const cam = { x: 0, y: 0, tx: 0, ty: 0, hover: false };
+
+    // Which hoop this card gets. Wide: round the lower-left corner. Otherwise across the top, two rows when small.
+    function shape() {
+      const w = card.clientWidth;
+      if (!narrow.matches && w >= 900) return { kind: 'corner', ang: 35, rows: 3, row: 30, fs: [13, 25], D: 110, k: 0.6, K: 40 };
+      const small = w < 560, W = 10 + (small ? 68 : 90);
+      // Beside the account summary the hoop must leave over the top edge, not the right one, so it steepens to fit.
+      const ang = narrow.matches ? 11 : Math.max(11, Math.asin(Math.min(0.6, (20 + W) / (w - 24))) * 180 / Math.PI + 0.5);
+      return { kind: 'top', ang, rows: small ? 2 : 3, row: small ? 34 : 30, fs: small ? [13, 22] : [13, 24], D: small ? 44 : 70, k: 0.5, K: small ? 30 : 36 };
+    }
+
+    // Card space: x right, y down, z toward the reader. d runs along the band, n across it. The ring is an
+    // ellipse in the d–z plane (half-length a, depth D) leaning by k, with square ends that clear the card.
+    function geometry(S) {
+      const w = card.clientWidth, h = card.clientHeight, t = S.ang * Math.PI / 180;
+      const d = [Math.cos(t), -Math.sin(t), 0], n = [Math.sin(t), Math.cos(t), 0];
+      const W = 10 + S.rows * S.row, c0 = S.kind === 'corner' ? Math.max(20, h * Math.cos(t) - 0.6 * W) : 20;
+      let uT = -1e9, uB = 1e9;
+      for (let i = 0; i <= 20; i++) {
+        const o = c0 + W * i / 20;
+        uB = Math.min(uB, Math.max(-o * n[0] / d[0], (h - o * n[1]) / d[1]));
+        uT = Math.max(uT, Math.min((w - o * n[0]) / d[0], -o * n[1] / d[1]));
+      }
+      uT += 5; uB -= 5;
+      const a = (uT - uB) / 2, tab = new Float32Array(NT + 1);
+      let L = 0, q = null;
+      for (let i = 0; i <= NT; i++) {
+        const f = i / NT * 2 * Math.PI, c = [a * Math.cos(f), S.D * Math.sin(f)];
+        if (q) L += Math.hypot(c[0] - q[0], (c[1] - q[1]) * Math.hypot(1, S.k));
+        tab[i] = L; q = c;
+      }
+      G = { S, w, h, d, n, W, c0, a, uc: (uT + uB) / 2, tab, L };
+    }
+    // A point on the ring: o is the distance across the band, f the angle (0 to π is the near side).
+    function at(o, f) {
+      const z = G.S.D * Math.sin(f), p = add(mul(G.n, o + G.S.k * z), mul(G.d, G.uc + G.a * Math.cos(f)));
+      return [p[0] + M, p[1] + M, z];
+    }
+    // The same by distance s along the ring, with the direction of travel T and the outward normal N.
+    function along(o, s) {
+      s = ((s % G.L) + G.L) % G.L;
+      let lo = 0, hi = NT;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (G.tab[m] <= s) lo = m; else hi = m; }
+      const f = (lo + (s - G.tab[lo]) / (G.tab[hi] - G.tab[lo])) / NT * 2 * Math.PI, cf = Math.cos(f), sf = Math.sin(f);
+      const T = norm(add(add(mul(G.d, -G.a * sf), [0, 0, G.S.D * cf]), mul(G.n, G.S.k * G.S.D * cf)));
+      return { pos: at(o, f), T, N: norm(cross(G.n, T)) };
+    }
+    // A flat w × h element centred on pos, reading along -T and facing N.
+    function m3(pos, T, N, w, h, sc) {
+      const X = mul(T, -sc), Y = mul(cross(N, mul(T, -1)), sc), o = add(add(pos, mul(X, -w / 2)), mul(Y, -h / 2));
+      return `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${N[0]},${N[1]},${N[2]},0,${o[0].toFixed(2)},${o[1].toFixed(2)},${o[2].toFixed(2)},1)`;
+    }
+
+    // Make room for the hoop: the card drops so the far side clears the nav, steps in so the screen edge
+    // does not cut it, and the text moves beside it (corner) or below it (top).
+    function fit() {
+      let minX = 0, minY = 0, maxX = 0, maxY = 0;
+      for (let i = 0; i <= 80; i++) [G.c0, G.c0 + G.W].forEach((o) => {
+        const p = at(o, i / 80 * 2 * Math.PI);
+        minX = Math.min(minX, p[0] - M); minY = Math.min(minY, p[1] - M);
+        if (i <= 40) { maxX = Math.max(maxX, p[0] - M); maxY = Math.max(maxY, p[1] - M); }
+      });
+      card.style.marginTop = Math.ceil(-minY + 5) + 'px';
+      if (G.S.kind === 'corner') {
+        card.style.marginLeft = -minX > 22 ? Math.ceil(-minX - 22) + 'px' : '';
+        text.style.paddingLeft = Math.round(maxX + 30) + 'px';
+        intro.style.setProperty('--hoop-x', Math.round(maxX + 30) + 'px');
+      } else text.style.paddingTop = Math.ceil(maxY + 14) + 'px';
+    }
+    function unfit() {
+      card.style.marginTop = card.style.marginLeft = text.style.paddingLeft = text.style.paddingTop = '';
+      intro.classList.remove('hoop-corner');
+    }
+
+    const parts = (q) => { const p = quoteParts(q); return { code: SHORT[q.symbol] || q.symbol, up: p.up, val: p.val, chg: (p.up ? '+' : '−') + p.chg }; };
+    function fill(it) {
+      const q = quoteFor(it.sym);
+      if (!q) return;
+      const p = parts(q), sig = p.val + p.chg;
+      if (sig === it.sig) return;
+      it.sig = sig;
+      const arrow = it.el.querySelector('.hi-s i');
+      arrow.className = p.up ? 'up' : 'down'; arrow.textContent = p.up ? '▲' : '▼';
+      it.el.querySelector('.hi-more').innerHTML = `<b>${esc(p.val)}</b> <span class="${p.up ? 'up' : 'down'}">${esc(p.chg)}</span>`;
+      it.el.setAttribute('aria-label', `${p.code}${q.label !== q.symbol ? ' ' + q.label : ''}, ${p.val}, ${p.up ? 'up' : 'down'} ${p.chg.slice(1)} today. Open the quote sheet.`);
+    }
+
+    function build() {
+      sB.innerHTML = ''; sF.innerHTML = ''; items = []; unfit();
+      const qs = quotes().filter((q) => Number(q.price) > 0);
+      const on = trial && qs.length >= 6;
+      card.classList.toggle('has-hoop', on); grip.hidden = !on;
+      if (!on) { G = null; return; }
+      const S = shape();
+      intro.classList.toggle('hoop-corner', S.kind === 'corner');
+      // The card's size depends on where the text goes, which depends on the hoop: settle it in a few passes.
+      for (let i = 0; i < 4; i++) { geometry(S); fit(); if (card.clientWidth === G.w && Math.abs(card.clientHeight - G.h) < 2) break; }
+      geometry(S);
+      [back, front].forEach((el) => Object.assign(el.style, { left: -M + 'px', top: -M + 'px', width: G.w + 2 * M + 'px', height: G.h + 2 * M + 'px', perspective: '1250px' }));
+
+      // The ring: identical flat panels, so every seam meets. Edge-on panels glow brighter; the far side is dimmer.
+      for (let i = 0; i < S.K; i++) {
+        const f0 = i / S.K * 2 * Math.PI, f1 = (i + 1) / S.K * 2 * Math.PI, A = at(G.c0, f0), A1 = at(G.c0, f1), C = at(G.c0 + G.W, f0);
+        const X = mul([C[0] - A[0], C[1] - A[1], C[2] - A[2]], 0.01), Y = mul([A1[0] - A[0], A1[1] - A[1], A1[2] - A[2]], 0.01), N = norm(cross(X, Y));
+        const el = document.createElement('div'), near = Math.sin((f0 + f1) / 2) > 0;
+        el.className = 'hoop-panel';
+        el.style.transform = `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${N[0]},${N[1]},${N[2]},0,${A[0].toFixed(2)},${A[1].toFixed(2)},${A[2].toFixed(2)},1)`;
+        el.style.setProperty('--lit', ((near ? 1 : 0.42) * (0.7 + 0.3 * (1 - Math.abs(N[2])))).toFixed(3));
+        (near ? sF : sB).appendChild(el);
+      }
+
+      // The names. Each loose row is filled all the way round, so the ring is evenly covered, but every name
+      // sits at its own height in the row and the gaps are uneven. Size is the day's move. The next name is
+      // always the one whose nearest copy on the ring is furthest away. A fixed seed keeps the arrangement.
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const L = G.L, Wi = G.W - 10, rowH = Wi / S.rows, GAP = S.rows === 2 ? 12 : 14;
+      const top = Math.max(0.01, ...qs.map((q) => Math.abs(Number(q.pct) || 0)));
+      const make = (q) => {
+        const p = parts(q), el = document.createElement('button');
+        el.type = 'button'; el.tabIndex = -1; el.className = 'hoop-it' + (mine(q.symbol) ? ' mine' : '');
+        el.style.setProperty('--fs', Math.round(S.fs[0] + (S.fs[1] - S.fs[0]) * Math.sqrt(Math.abs(Number(q.pct) || 0) / top)) + 'px');
+        el.innerHTML = `<span class="hi-s">${esc(p.code)}<i></i></span><span class="hi-more"></span><span class="hi-name">${esc(q.label)}</span>`;
+        sF.appendChild(el);
+        return el;
+      };
+      const size = {};
+      qs.forEach((q) => { const el = make(q); size[q.symbol] = [el.offsetWidth, el.offsetHeight]; el.remove(); });
+      const placed = [];
+      const arc = (a, b) => { const x = Math.abs(a - b) % L; return Math.min(x, L - x); };
+      const far = (sym, s) => Math.min(L, ...placed.filter((p) => p.sym === sym).map((p) => arc(p.s, s)));
+      const clear = (s, v, w, h) => placed.every((p) => arc(p.s, s) > (p.w + w) / 2 + 6 || v + h <= p.v + 1 || p.v + p.h <= v + 1);
+      for (let r = 0; r < S.rows; r++) {
+        const row = [], start = rnd() * L, n0 = placed.length;
+        let cur = 0;
+        for (;;) {
+          const here = (q) => (start + cur + size[q.symbol][0] / 2) % L;
+          const q = qs.map((x) => [far(x.symbol, here(x)) + rnd() * L * 0.04, x]).sort((x, y) => y[0] - x[0])[0][1];
+          const w = size[q.symbol][0], h = size[q.symbol][1];
+          if (cur + w + GAP > L) break;
+          row.push({ q, w, h, at: cur });
+          placed.push({ sym: q.symbol, s: here(q), v: -999, w: 0, h: 0 });
+          cur += w + GAP * (0.45 + rnd() * 1.2);
+        }
+        placed.length = n0;
+        const slip = (L - cur) / Math.max(1, row.length);   // what is left over is shared out, so the row closes evenly
+        row.forEach((x, i) => {
+          const s = (start + x.at + slip * i + x.w / 2) % L, mid = r * rowH + (rowH - x.h) / 2, slack = Math.max(2, (rowH - x.h) / 2 + 4);
+          let v = mid;
+          for (let t = 0; t < 8; t++) { const v1 = Math.min(Wi - x.h, Math.max(0, mid + (rnd() * 2 - 1) * slack)); if (clear(s, v1, x.w, x.h)) { v = v1; break; } }
+          placed.push({ sym: x.q.symbol, s, v, w: x.w, h: x.h });
+          const it = { el: make(x.q), sym: x.q.symbol, o: G.c0 + 5 + v + x.h / 2, base: s, off: 0, offTo: null, held: false, lift: 0, liftTo: 0, front: true, isUp: false, wd: x.w, ht: x.h, sig: '' };
+          fill(it); items.push(it);
+        });
+      }
+
+      // The grab area lies along the near side.
+      const g0 = add(mul(G.n, G.c0 + G.S.k * G.S.D * 0.5), mul(G.d, G.uc - G.a));
+      Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: 2 * G.a + 'px', height: G.W + G.S.k * G.S.D * 0.5 + 'px', transform: `rotate(${-S.ang}deg)` });
+      builtAt = Date.now();
+      aim(0); paint(); cruise();
+    }
+
+    function paint() {
+      if (!G) return;
+      items.forEach((it) => {
+        const s = it.base + it.off + travel, half = it.wd / 2, el = it.el;
+        // A rigid plate on the ring: both ends on it, so round a turn it spans the chord.
+        const a = along(it.o, s - half).pos, c = along(it.o, s + half).pos;
+        const ch = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], T = mul(ch, 1 / Math.hypot(ch[0], ch[1], ch[2]));
+        const N0 = along(it.o, s).N, N = norm(add(N0, mul(T, -dot(N0, T)))), lift = it.lift, facing = N[2];
+        const pos = add(mul(add(a, c), 0.5), mul(N, 2 + LIFT * lift));
+        if (lift > 0.001) {                             // surfacing: the plate turns out of the ring to face the reader
+          const e = lift * lift * (3 - 2 * lift), Tb = norm(add(mul(T, 1 - e), [-e, 0, 0]));
+          let Nb = norm(add(mul(N, 1 - e), [0, 0, e])); Nb = norm(add(Nb, mul(Tb, -dot(Nb, Tb))));
+          el.style.transform = m3(pos, Tb, Nb, it.isUp ? it.pw : it.wd, it.isUp ? it.ph : it.ht, 1 + 0.1 * lift);
+        } else el.style.transform = m3(pos, T, N, it.wd, it.ht, 1);
+        el.style.opacity = facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.4 * -facing).toFixed(3);
+        const inFront = pos[2] >= 0;
+        if (inFront !== it.front) { (inFront ? sF : sB).appendChild(el); it.front = inFront; }
+        el.classList.toggle('live', facing > 0.55);
+        el.style.zIndex = lift > 0.01 ? 2 : '';
+        it.facing = facing; it.sx = pos[0];
+      });
+    }
+
+    // The viewpoint follows the pointer a little; left alone, it drifts.
+    function aim(t) {
+      if (!G) return;
+      if (!cam.hover && !still.matches) { cam.tx = Math.sin(t / 2600) * 170; cam.ty = Math.cos(t / 3400) * 70; }
+      cam.x += (cam.tx - cam.x) * 0.08; cam.y += (cam.ty - cam.y) * 0.08;
+      const o = `${(M + Math.min(G.w * 0.3, 360) + cam.x).toFixed(1)}px ${(M + G.h * 0.72 + cam.y).toFixed(1)}px`;
+      back.style.perspectiveOrigin = o; front.style.perspectiveOrigin = o;
+    }
+
+    function frame(t) {
+      raf = 0;
+      const dt = Math.min(0.05, (t - (last || t)) / 1000);
+      last = t;
+      let moved = 0;
+      if (!dragging) { vel += (target - vel) * Math.min(1, dt * 2.2); moved = vel * dt; travel += moved; }
+      items.forEach((it) => {
+        if (it.held) it.off -= moved;                   // a surfaced name stays put while the ring turns under it
+        if (it.offTo != null) { it.off += (it.offTo - it.off) * Math.min(1, dt * 3.5); if (Math.abs(it.offTo - it.off) < 0.3) { it.off = it.offTo; it.offTo = null; } }
+        it.lift += (it.liftTo - it.lift) * Math.min(1, dt * 9);
+        const up = it.lift > 0.45;
+        if (up !== it.isUp) { it.isUp = up; it.el.classList.toggle('up', up); it.pw = it.el.offsetWidth; it.ph = it.el.offsetHeight; }
+      });
+      aim(t); paint(); schedule();
+    }
+    // The loop runs only while there is something to move and the hero can be seen.
+    function schedule() {
+      if (raf || !G || !seen || document.hidden) return;
+      const busy = items.some((it) => it.offTo != null || Math.abs(it.lift - it.liftTo) > 0.01);
+      if (still.matches && !dragging && !busy && Math.abs(vel) < 0.05 && Math.abs(cam.tx - cam.x) < 0.2 && Math.abs(cam.ty - cam.y) < 0.2) { last = 0; return; }
+      raf = requestAnimationFrame(frame);
+    }
+    let keyOn = false;
+    function cruise() { target = still.matches || keyOn ? 0 : CRUISE; if (still.matches) vel = 0; schedule(); }
+
+    // Hover: surface and hold.
+    const itemOf = (el) => { const b = el && el.closest && el.closest('.hoop-it'); return b ? items.find((it) => it.el === b) : null; };
+    function surface(it) {
+      if (!it || it.held) return;
+      items.forEach((o) => { if (o.held) sink(o); });
+      it.held = true; it.offTo = null; it.liftTo = 1; schedule();
+    }
+    function sink(it) {
+      if (!it || !it.held) return;
+      it.held = false; it.liftTo = 0;
+      it.off = ((it.off + G.L / 2) % G.L + G.L) % G.L - G.L / 2; it.offTo = 0;    // it swims back to its own gap
+      schedule();
+    }
+    let sinkT = 0;
+    card.addEventListener('pointerover', (e) => {
+      const it = itemOf(e.target);
+      if (it && it.held) clearTimeout(sinkT);
+      if (it && !dragging && e.pointerType !== 'touch') surface(it);
+    });
+    card.addEventListener('pointerout', (e) => {
+      const it = itemOf(e.target);
+      if (!it || itemOf(e.relatedTarget) === it || dragging) return;
+      clearTimeout(sinkT); sinkT = setTimeout(() => sink(it), 120);
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!G || e.pointerType === 'touch') return;
+      const b = card.getBoundingClientRect();
+      cam.hover = true; cam.tx = Math.max(-120, ((e.clientX - b.left) / b.width - 0.3) * 520); cam.ty = Math.max(-50, ((e.clientY - b.top) / b.height - 0.7) * 280);
+      schedule();
+    });
+    card.addEventListener('pointerleave', () => { cam.hover = false; schedule(); });
+
+    // Grab: tug the ring either way along its length; let go and it coasts back to its own speed.
+    let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [];
+    card.addEventListener('pointerdown', (e) => {
+      if (!G || e.button !== 0 || !e.target.closest('.hoop-it, .hoop-grip')) return;
+      downEl = itemOf(e.target); downTouch = e.pointerType === 'touch';
+      downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = [];
+      dragging = true; schedule();
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const t = performance.now(), du = (e.clientX - lastX) * G.d[0] + (e.clientY - lastY) * G.d[1];
+      movedPx = Math.max(movedPx, Math.hypot(e.clientX - downX, e.clientY - downY));
+      if (movedPx > 5) {
+        if (!grip.classList.contains('drag')) { grip.classList.add('drag'); items.forEach(sink); }
+        travel -= du; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
+        paint();
+      }
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    const release = (tap) => {
+      if (!dragging) return;
+      dragging = false; grip.classList.remove('drag');
+      if (movedPx <= 5 && tap) {
+        // On a touch screen the first tap surfaces a name and the second opens it.
+        if (downEl && downTouch && !downEl.held) surface(downEl);
+        else if (downEl) openSheet(downEl.sym, grip);
+        else if (downTouch) items.forEach(sink);
+      } else if (samples.length) {
+        const span = Math.max(16, performance.now() - samples[0][0]);
+        vel = Math.max(-1400, Math.min(1400, samples.reduce((a, p) => a + p[1], 0) / span * 1000));
+      }
+      schedule();
+    };
+    window.addEventListener('pointerup', () => release(true));
+    window.addEventListener('pointercancel', () => release(false));
+
+    // Keyboard: the ring is one stop in the tab order. Arrows turn it; Enter opens the name at the front.
+    const lead = () => items.filter((it) => it.facing > 0.55).sort((a, b) => Math.abs(a.sx - M - G.w * 0.25) - Math.abs(b.sx - M - G.w * 0.25))[0];
+    grip.addEventListener('keydown', (e) => {
+      if (!G) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { items.forEach(sink); travel += e.key === 'ArrowLeft' ? 80 : -80; paint(); surface(lead()); }
+      else if (e.key === 'Enter' || e.key === ' ') { const it = lead(); if (it) openSheet(it.sym, grip); }
+      else return;
+      e.preventDefault();
+    });
+    grip.addEventListener('focus', () => { keyOn = true; vel = 0; cruise(); paint(); surface(lead()); });
+    grip.addEventListener('blur', () => { keyOn = false; items.forEach(sink); cruise(); });
+
+    if ('IntersectionObserver' in window) new IntersectionObserver((en) => { seen = en[0].isIntersecting; schedule(); }).observe(card);
+    still.addEventListener('change', cruise);
+    // Names keep the sizes they were built with, so nothing changes width in view. They are sized afresh
+    // when the page is returned to after a while, and whenever the layout changes.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && builtAt && Date.now() - builtAt > 5 * 60 * 1000) key = ''; sync(); schedule(); });
+    let wide = intro.clientWidth, rz = 0;
+    if ('ResizeObserver' in window) new ResizeObserver(() => {
+      if (intro.clientWidth === wide) return;
+      wide = intro.clientWidth; clearTimeout(rz); rz = setTimeout(() => { key = ''; sync(); }, 120);
+    }).observe(intro);
+
+    // Called whenever prices are drawn. A new set of names rebuilds the ring; otherwise only the text that changed is rewritten.
+    function sync() {
+      const k = quotes().filter((q) => Number(q.price) > 0).map((q) => q.symbol).join(',');
+      if (k !== key) { key = k; build(); } else items.forEach(fill);
+    }
+    return { sync };
+  })();
 
   // ───────────────────────── Command line ─────────────────────────
   // Press / (or Ctrl+K) anywhere: a ticker opens its quote sheet, a research code opens the work,
