@@ -97,6 +97,22 @@ The directions:
 
 All three hold 60 fps in headless Chromium with 30 to 43 elements in the scene.
 
+## Third pass: D, the arc
+
+The owner asked for C's material in A's palette, and for the band to be curved, like a circular
+ticker screen. `?v=d`, stills `stills-direction-d.png` and `stills-direction-d-phone.png`.
+
+- **Material and palette.** No slab: cool-white haze and fine lines, an amber outer edge, amber
+  for the owner's names. Light theme: grey acetate with ink.
+- **The curve.** The face is still one sheet, cut to an arc, with every line on it drawn as an
+  arc of the same radius (so short lines near the corner sag less than long ones). Names ride
+  the arcs and narrow and dim toward the turns, as on a drum.
+- **Tried and dropped:** a true 3D ring built from flat panels. The band meets the card's edges
+  at a slant, so every panel needed a different size and the ring came out jagged and fanned.
+  A ring with square ends would have to overshoot the card by about 97 px at the top and 60 px
+  at the left, which the page has no room for.
+- **Parked:** moving the name back under the see-through band.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

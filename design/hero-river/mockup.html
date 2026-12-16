@@ -241,6 +241,28 @@ html, body { overflow-x: clip; }
 :root[data-v="c"][data-theme="light"] .it-more, :root[data-v="c"][data-theme="light"] .it-name { color: #59626e; text-shadow: none; }
 :root[data-v="c"][data-theme="light"] .it.up { border-color: #005c70; box-shadow: 0 10px 24px rgba(20,23,27,.2); }
 
+/* D · Arc of light: C's material in A's palette, and the band's face is bent into an arc, as the near
+   side of a ring round the corner would look. One continuous sheet; every line on it follows the curve. */
+:root[data-v="d"] { --h-cyan: #e6eef4; --h-amber: #f5b544; --h-up: #45d68a; --h-down: #ff6e69;
+  --edge-o: rgba(245,181,68,.95); --edge-i: rgba(205,228,242,.6); --plate: rgba(9,13,18,.97);
+  --sb: rgba(190,220,240,.075); --hi: rgba(225,238,248,.2); --scan: rgba(205,228,245,.075); --guide: rgba(205,228,245,.2); }
+:root[data-v="d"] .sf.face { border: 0; box-shadow: none; background:
+    linear-gradient(180deg, rgba(245,181,68,.09), rgba(190,220,240,.035) 40%, rgba(190,220,240,.085)); }
+:root[data-v="d"] .sf.back { background: none; border: 0; box-shadow: none; }
+:root[data-v="d"] .sf.face svg { position: absolute; left: 0; top: 0; overflow: visible; fill: none; }
+:root[data-v="d"] .shade i { background: rgba(200,225,245,.09); filter: blur(22px); }
+:root[data-v="d"] .it { text-shadow: -0.6px 0 rgba(255,120,90,.35), 0.6px 0 rgba(120,220,255,.45), 0 0 11px rgba(200,230,250,.6); }
+:root[data-v="d"] .it.mine { text-shadow: 0 0 12px rgba(245,181,68,.75); }
+:root[data-v="d"] .it.up { border-color: rgba(245,181,68,.8); box-shadow: 0 12px 30px rgba(0,0,0,.6), 0 0 22px rgba(245,181,68,.18); text-shadow: none; }
+:root[data-v="d"][data-theme="light"] { --h-cyan: #14171b; --h-amber: #8f6208; --h-up: #11743f; --h-down: #b3261e;
+  --edge-o: rgba(143,98,8,.95); --edge-i: rgba(20,23,27,.45); --plate: #ffffff;
+  --sb: rgba(60,80,100,.09); --hi: rgba(255,255,255,.8); --scan: rgba(20,23,27,.07); --guide: rgba(20,23,27,.22); }
+:root[data-v="d"][data-theme="light"] .sf.face { background: linear-gradient(180deg, rgba(143,98,8,.10), rgba(60,80,100,.05) 40%, rgba(60,80,100,.10)); }
+:root[data-v="d"][data-theme="light"] .shade i { background: rgba(20,23,27,.13); }
+:root[data-v="d"][data-theme="light"] .it, :root[data-v="d"][data-theme="light"] .it.mine { text-shadow: none; }
+:root[data-v="d"][data-theme="light"] .it-more, :root[data-v="d"][data-theme="light"] .it-name { color: #59626e; }
+:root[data-v="d"][data-theme="light"] .it.up { border-color: #14171b; box-shadow: 0 10px 24px rgba(20,23,27,.22); }
+
 @media (max-width: 900px) { .intro { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -248,7 +270,7 @@ html, body { overflow-x: clip; }
 
 <div class="mock-bar" role="region" aria-label="Mockup controls">
   <span><b>Mockup</b> · the river · 32° · one band</span>
-  <span>Direction <span class="seg-ctl" id="segV"><button data-v="" aria-pressed="true">First version</button><button data-v="a">A · Desk glass</button><button data-v="b">B · Marquee</button><button data-v="c">C · Pure light</button></span></span>
+  <span>Direction <span class="seg-ctl" id="segV"><button data-v="" aria-pressed="true">First version</button><button data-v="a">A · Desk glass</button><button data-v="b">B · Marquee</button><button data-v="c">C · Pure light</button><button data-v="d">D · Arc of light</button></span></span>
   <span>Density <span class="seg-ctl" id="segDensity"><button data-v="3,40,16">3 lanes</button><button data-v="4,32,14" aria-pressed="true">4 lanes</button></span></span>
   <span>Depth <span class="seg-ctl" id="segDepth"><button data-v="18">Shallow</button><button data-v="22" aria-pressed="true">Medium</button><button data-v="36">Deep</button></span></span>
   <span>Theme <span class="seg-ctl" id="segTheme"><button data-v="dark" aria-pressed="true">Dark</button><button data-v="light">Light</button></span></span>
@@ -311,6 +333,11 @@ html, body { overflow-x: clip; }
     a: { nl: 3, lane: 36, fs: 16, B: 24, c0: 54, axis: 'one', bill: true, drift: [0.8, 1.18, 0.94], phAng: 11 },
     b: { nl: 2, lane: 50, fs: 26, B: 26, c0: 66, axis: 'one', bill: true, drift: [1.14, 0.84], phAng: 11, phFs: 22, phLane: 40 },
     c: { nl: 3, lane: 38, fs: 17, B: 26, c0: 54, axis: 'one', bill: true, drift: [0.8, 1.18, 0.94], phAng: 11 } };
+  // bow: how far the middle of the band's face swings in toward the text, in px. The face stays one sheet.
+  VS.d = { nl: 3, lane: 38, fs: 17, B: 26, c0: 50, axis: 'one', bill: true, drift: [0.8, 1.18, 0.94], phAng: 11, bow: 52, phBow: 16 };
+  const bowW = (t) => Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 1.35);
+  // Every line across the band is an arc of the same radius, so a short line near the corner sags less than a long one.
+  const sag = (l) => G.bow * Math.min(1, (l.S / G.Smax) ** 2);
   let V = VS[''];
   const $ = (s) => document.querySelector(s);
   const root = document.documentElement;
@@ -350,7 +377,7 @@ html, body { overflow-x: clip; }
     const w = card.clientWidth, h = card.clientHeight, ang = ph ? V.phAng : 32, t = ang * Math.PI / 180;
     const nl = ph ? 2 : NL_DESK;
     return { ph, w, h, ang, nl, d: [Math.cos(t), -Math.sin(t), 0], n: [Math.sin(t), Math.cos(t), 0],
-      c0: ph ? 20 : (V.c0 || 30), W: PAD * 2 + nl * LANE, B: ph ? Math.min(B, 18) : B, ns: ph ? NS_PHONE : NS_DESK };
+      c0: ph ? 20 : (V.c0 || 30), bow: V.bow ? (ph ? V.phBow : V.bow) : 0, W: PAD * 2 + nl * LANE, B: ph ? Math.min(B, 18) : B, ns: ph ? NS_PHONE : NS_DESK };
   }
 
   // A loop at offset o across the band: where it meets the card's edges, and its length.
@@ -366,13 +393,14 @@ html, body { overflow-x: clip; }
     const { d } = G, b = G.B, z = [0, 0, 1], S = lp.S;
     s = ((s % lp.L) + lp.L) % lp.L;
     let u, zz, T, N;
-    if (s < S) { u = lp.umax - s; zz = b; T = mul(d, -1); N = z; }
+    let bo = 0;
+    if (s < S) { u = lp.umax - s; zz = b; T = mul(d, -1); N = z; bo = sag(lp) * bowW(s / S); }
     else if (s < S + Math.PI * b) { const f = (s - S) / b; u = lp.umin - b * Math.sin(f); zz = b * Math.cos(f);
       T = add(mul(d, -Math.cos(f)), mul(z, -Math.sin(f))); N = add(mul(d, -Math.sin(f)), mul(z, Math.cos(f))); }
     else if (s < 2 * S + Math.PI * b) { u = lp.umin + (s - S - Math.PI * b); zz = -b; T = d; N = mul(z, -1); }
     else { const f = (s - 2 * S - Math.PI * b) / b; u = lp.umax + b * Math.sin(f); zz = -b * Math.cos(f);
       T = add(mul(d, Math.cos(f)), mul(z, Math.sin(f))); N = add(mul(d, Math.sin(f)), mul(z, -Math.cos(f))); }
-    const p = add(mul(G.n, lp.o), mul(d, u));
+    const p = add(mul(G.n, lp.o + bo), mul(d, u));
     return { pos: [p[0] + M, p[1] + M, zz], T, N };
   }
 
@@ -389,7 +417,7 @@ html, body { overflow-x: clip; }
     const ox = parseFloat(cs.paddingLeft), oy = parseFloat(cs.paddingTop), tw = text.clientWidth - ox - parseFloat(cs.paddingRight);
     const { n, c0, W } = G, cI = c0 + W + (G.ph ? 16 : 22);
     if (!G.ph && V.axis !== 'wrap') {
-      const xAt = (y) => (cI - n[1] * y) / n[0], x1 = Math.max(ox, xAt(oy));   // where the band's clearance line is at height y
+      const xAt = (y) => (cI + G.bow * 0.5 - n[1] * y) / n[0], x1 = Math.max(ox, xAt(oy));   // where the band's clearance line is at height y
       flt.style.cssText = 'display:none'; text.style.paddingLeft = x1 + 'px';
       if (V.axis === 'two') {
         const h1 = text.querySelector('h1'), yL = h1.offsetTop + h1.offsetHeight + 8, x2 = Math.max(ox, xAt(yL));
@@ -443,6 +471,7 @@ html, body { overflow-x: clip; }
   let faces = [];
   function build() {
     G = geometry(); layoutText(); G = geometry();
+    G.Smax = Math.max(...[0, 0.5, 1].map((k) => loopAt(G.c0 + k * (PAD * 2 + G.nl * LANE)).S));
     const { w, h, d, n, ang, W, ns } = G, b = G.B, sw = W / ns;
     [back, front].forEach((el) => Object.assign(el.style, { left: -M + 'px', top: -M + 'px', width: w + 2 * M + 'px', height: h + 2 * M + 'px', perspective: P + 'px' }));
     sceneB.innerHTML = ''; sceneF.innerHTML = ''; shade.innerHTML = ''; faces = [];
@@ -468,6 +497,20 @@ html, body { overflow-x: clip; }
       el.style.transform = m3([c[0] + M, c[1] + M, zz], T, N, len, W);
       const x = (u) => (frontSide ? u - uLo : uHi - u).toFixed(1) + 'px', y = (v) => (v === 0 ? -10 : v === W ? W + 10 : v).toFixed(1) + 'px';
       el.style.clipPath = 'polygon(' + [...cMax.map(([v, u]) => `${x(u)} ${y(v)}`), ...cMin.slice().reverse().map(([v, u]) => `${x(u)} ${y(v)}`)].join(',') + ')';
+      if (frontSide && G.bow) {
+        // One sheet, cut to an arc. Each line across the band starts and ends on the card's edges and swings in between.
+        const H = W + G.bow, NP = 40, c2 = add(mul(n, G.c0 + H / 2), mul(d, (uLo + uHi) / 2));
+        el.style.height = H + 'px'; el.style.transform = m3([c2[0] + M, c2[1] + M, zz], T, N, len, H);
+        const line = (v, dy = 0) => { const l = loopAt(G.c0 + v); return Array.from({ length: NP + 1 }, (_, i) => [(l.umax - i / NP * l.S - uLo).toFixed(1), (v + sag(l) * bowW(i / NP) + dy).toFixed(1)]); };
+        el.style.clipPath = 'polygon(' + [...line(0, -10), ...line(W, 10).reverse()].map((q) => q[0] + 'px ' + q[1] + 'px').join(',') + ')';
+        const pl = (v, st) => `<polyline points="${line(v).map((q) => q.join(',')).join(' ')}" style="${st}"/>`;
+        let g = '';
+        for (let v = 5; v < W - 2; v += 5) g += pl(v, 'stroke:var(--scan);stroke-width:1');
+        for (let k = 1; k < G.nl; k++) g += pl(PAD + k * LANE, 'stroke:var(--guide);stroke-width:1;stroke-dasharray:3 5');
+        g += pl(0, 'stroke:var(--edge-o);stroke-width:8;opacity:.22') + pl(0, 'stroke:var(--edge-o);stroke-width:1.6')
+          + pl(W, 'stroke:var(--edge-i);stroke-width:8;opacity:.2') + pl(W, 'stroke:var(--edge-i);stroke-width:1.4');
+        el.innerHTML = `<svg width="${len}" height="${H}" aria-hidden="true">${g}</svg>`;
+      }
       (frontSide ? sceneF : sceneB).appendChild(el);
     };
     sheet(b, 'face'); sheet(-b, 'back');
@@ -499,7 +542,7 @@ html, body { overflow-x: clip; }
     };
     roll(cMin, true); roll(cMax, false);
     // Faint dotted guides between lanes, on the front run only
-    for (let k = 1; k < G.nl; k++) {
+    for (let k = 1; k < G.nl && !G.bow; k++) {
       const lp = loopAt(G.c0 + PAD + k * LANE), mid = onLoop(lp, lp.S / 2), el = document.createElement('div');
       el.className = 'sf rule'; el.style.cssText += `;width:${lp.S}px;height:1px;opacity:.9;background-color:transparent;`;
       el.style.transform = m3(mid.pos, mid.T, mid.N, lp.S, 1) + ' translateZ(0.5px)';
@@ -531,7 +574,7 @@ html, body { overflow-x: clip; }
     order.forEach((it) => setCode(it, nextCode(it)));
 
     const g0 = add(mul(n, G.c0), mul(d, loopAt(G.c0 + W).umin - 40));
-    Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: Math.hypot(w, h) + 80 + 'px', height: W + 'px', transform: `rotate(${-ang}deg)` });
+    Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: Math.hypot(w, h) + 80 + 'px', height: W + G.bow + 'px', transform: `rotate(${-ang}deg)` });
     keyLane = Math.min(keyLane, lanes.length - 1);
     paint();
   }
@@ -562,7 +605,9 @@ html, body { overflow-x: clip; }
         let Nb = norm(add(mul(N, 1 - e), [0, 0, e])); Nb = norm(add(Nb, mul(Tb, -dot(Nb, Tb))));
         el.style.transform = m3(pos, Tb, Nb, it.isUp ? it.pw : it.wd, it.isUp ? it.ph : it.ht, 1 + 0.1 * L, 1 + 0.1 * L);
       } else el.style.transform = m3(pos, T, N, it.wd, it.ht, (len / it.wd) * (1 + 0.22 * L), 1 + 0.22 * L);
-      el.style.opacity = facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.16 * -facing).toFixed(3);
+      const sF = ((s % lp.L) + lp.L) % lp.L, drum = G.bow && sF < lp.S ? Math.pow(Math.sin(Math.PI * sF / lp.S), 0.5) : 1;
+      if (G.bow && L < 0.001) el.style.transform += ` scaleX(${(0.62 + 0.38 * drum).toFixed(3)})`;
+      el.style.opacity = facing > 0 ? ((0.35 + 0.65 * facing * facing) * (0.4 + 0.6 * drum)).toFixed(3) : (0.16 * -facing).toFixed(3);
       const wantFront = pos[2] >= 0;
       if (wantFront !== it.inFront) { (wantFront ? sceneF : sceneB).appendChild(el); it.inFront = wantFront; }
       el.classList.toggle('live', facing > 0.9);
