@@ -206,6 +206,17 @@ The mockup takes `?name=inside` or `?name=edge`; with neither the name is above.
 | 2 | inside the card; the eyebrow sits above it | 224 px | 498 px |
 | 3 | on the card's top edge, breaking the border | 227 px | 501 px |
 
+## Try-out: wrapping the lower-left corner
+
+The owner chose option 3 (name on the card's top edge) and asked to see the hoop wrap the
+card's lower-left corner. `try-corner.png`, or `?v=e&name=edge&ang=35&c0=138` (`ang` and `c0`
+are try-out overrides for the hoop's angle and position).
+
+- It needs about 35 degrees to get from the lower-left corner to the top edge in a reasonable
+  length; at 17 degrees the hoop would be about 940 px long.
+- The hoop's lower tip hangs about 55 px below the card, over the thesis board's heading, and
+  the screen edge trims its left side.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

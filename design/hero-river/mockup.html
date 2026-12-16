@@ -873,6 +873,8 @@ html, body { overflow-x: clip; }
   seg('#segTheme', (v) => { root.dataset.theme = v; });
   seg('#segMotion', (v) => { root.dataset.motion = v; cruise(); });
   const params = new URLSearchParams(location.search);
+  // Try-outs for the hoop: ?ang= its angle, ?c0= how far in from the top-left corner its outer edge sits.
+  if (params.get('ang')) VS.e.ang = +params.get('ang'); if (params.get('c0')) VS.e.c0 = +params.get('c0');
   [['name', '#segName'], ['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
     const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
   build(); cruise(); aimCamera(0);
