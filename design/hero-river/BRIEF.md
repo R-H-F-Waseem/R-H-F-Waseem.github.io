@@ -68,6 +68,35 @@ want the band to feel like *theirs*, not a generic ticker.
   every frame (an animated background on the band) cost 20 fps, so the surfaces are static and
   only transforms change per frame.
 
+## Second pass: three directions
+
+`mockup.html` now has a Direction switch (or `?v=a`, `?v=b`, `?v=c`); with none it is the first
+version, unchanged. Stills: `stills-direction-a.png`, `-b.png`, `-c.png` (dark at rest above,
+light with a name surfaced below).
+
+Changes shared by all three, each answering a fault in the first version:
+
+- **One text axis.** The stepped wrap gave four lines four different left edges. The text now
+  holds a single left edge clear of the band. The lede runs to three lines and the card is
+  24 px taller.
+- **The corner shows.** The band sits further in from the corner (c0 54 to 66, was 30), so the
+  card's corner is visible on the far side of it. That is what makes it read as tied round.
+- **Surfacing squares up.** A hovered name turns out of the band's plane to face the reader,
+  on an opaque plate, so the price is read level and not at 32°.
+- **Lanes drift at different speeds** (0.8 to 1.18 of the band's speed), and each turn has a lit crest.
+- Fixed: the left and right arrow keys threw an error in the first version.
+
+The directions:
+
+- **A · Desk glass.** The site's own graphite and amber. Amber means the owner's names; all
+  other names are cool white. In the light theme the band becomes a paper ticker tape.
+- **B · Marquee.** Two lanes of 26 px dot-matrix type on a black screen. Only three or four
+  names are on view at once: the band is too short for type this size to look full.
+- **C · Pure light.** No slab: two lit edges and scanlines, with the card showing through.
+  In the light theme it becomes tinted acetate with ink on it.
+
+All three hold 60 fps in headless Chromium with 30 to 43 elements in the scene.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

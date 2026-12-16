@@ -154,6 +154,87 @@ html, body { overflow-x: clip; }
 .grip.drag, .grip.drag ~ * { cursor: grabbing; }
 .grip:focus-visible { outline: 2px solid var(--h-cyan); outline-offset: 4px; }
 
+/* ════════════════════════════════════════════════════
+   DIRECTIONS (?v=a|b|c). With no v the mockup is the first version, untouched.
+   Shared by all three: one or two text axes instead of the stepped wrap, a surfaced
+   name squares up to the reader, lanes drift at different speeds, a lit crest on each turn.
+   ════════════════════════════════════════════════════ */
+:root[data-v] { --edge-o: rgba(94,242,255,.7); --edge-i: rgba(255,79,216,.6); --sb: rgba(8,30,40,.92); --plate: rgba(6,22,30,.96); }
+:root[data-v] .sf.sf.sf.slat { --eo: transparent; --ei: transparent;
+  background: linear-gradient(90deg, var(--eo) 0 1.4px, var(--sb) 1.4px calc(100% - 1.4px), var(--ei) calc(100% - 1.4px)); }
+:root[data-v] .sf.sf.sf.slat.so { --eo: var(--edge-o); }
+:root[data-v] .sf.sf.sf.slat.si { --ei: var(--edge-i); }
+:root[data-v] .sf.sf.sf.slat.hi { background-image: linear-gradient(90deg, var(--eo) 0 1.4px, var(--hi) 1.4px calc(100% - 1.4px), var(--ei) calc(100% - 1.4px)); opacity: 1; }
+:root[data-v] .sf.o { border-top-color: var(--edge-o); }
+:root[data-v] .sf.i { border-bottom-color: var(--edge-i); }
+:root[data-v] .it.up { background: var(--plate); padding: 6px 10px 7px; }
+:root[data-v] .it-more { font-size: 12.5px; margin-top: 3px; }
+:root[data-v] .it-name { font-size: 11px; opacity: 1; }
+
+/* A · Desk glass: the site's own graphite and amber. Amber means "mine", everything else is cool white. */
+:root[data-v="a"] { --h-cyan: #dfe8ef; --h-amber: #f0b03f; --h-up: #35c27a; --h-down: #ff615c;
+  --edge-o: rgba(240,176,63,.85); --edge-i: rgba(160,190,210,.38); --sb: rgba(20,26,34,.9); --hi: rgba(74,88,104,.95); --plate: #0c1016; }
+:root[data-v="a"] .sf.face { background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.028) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(30,38,48,.86), rgba(13,17,22,.9)); }
+:root[data-v="a"] .sf.o { box-shadow: 0 -1px 10px rgba(240,176,63,.28); }
+:root[data-v="a"] .sf.i { box-shadow: none; }
+:root[data-v="a"] .sf.rule { background-image: linear-gradient(90deg, rgba(200,215,230,.14) 50%, transparent 50%); }
+:root[data-v="a"] .it { text-shadow: 0 0 9px rgba(190,215,235,.3); }
+:root[data-v="a"] .it.mine { text-shadow: 0 0 10px rgba(240,176,63,.55); }
+:root[data-v="a"] .it.up { border-color: rgba(240,176,63,.75); box-shadow: 0 10px 28px rgba(0,0,0,.55); }
+/* By day the same band is a paper ticker tape: ink on paper, no glow. */
+:root[data-v="a"][data-theme="light"] { --h-cyan: #14171b; --h-amber: #8f6208; --h-up: #11743f; --h-down: #b3261e;
+  --edge-o: #a89f8a; --edge-i: #c9c2b2; --sb: color-mix(in srgb, #fdfcf9 calc(var(--lit) * 100%), #9b947f); --hi: #ffffff; --plate: #ffffff; }
+:root[data-v="a"][data-theme="light"] .sf.face { background:
+    repeating-linear-gradient(90deg, transparent 0 10px, rgba(20,23,27,.05) 10px 11px),
+    linear-gradient(180deg, #fffefb, #f4f1e8); }
+:root[data-v="a"][data-theme="light"] .sf.slat { opacity: 1; }
+:root[data-v="a"][data-theme="light"] .sf.o, :root[data-v="a"][data-theme="light"] .sf.i { box-shadow: none; }
+:root[data-v="a"][data-theme="light"] .sf.rule { background-image: linear-gradient(90deg, rgba(20,23,27,.16) 50%, transparent 50%); }
+:root[data-v="a"][data-theme="light"] .it, :root[data-v="a"][data-theme="light"] .it.mine { text-shadow: none; }
+:root[data-v="a"][data-theme="light"] .it-more, :root[data-v="a"][data-theme="light"] .it-name { color: #59626e; }
+:root[data-v="a"][data-theme="light"] .it.up { border-color: #14171b; box-shadow: 0 10px 24px rgba(20,23,27,.22); }
+:root[data-v="a"][data-theme="light"] .shade i { background: rgba(20,23,27,.34); }
+
+/* B · Marquee: two lanes of big dot-matrix type on a black screen. Scale over count. */
+:root[data-v="b"] { --sb: rgba(3,6,9,.96); --hi: rgba(26,58,70,.98); --plate: #03070b; --edge-o: rgba(94,242,255,.9); --edge-i: rgba(255,79,216,.8); }
+:root[data-v="b"] .sf.face { background:
+    radial-gradient(circle, rgba(94,242,255,.16) 0 .7px, transparent 1.1px) 0 0 / 4px 4px,
+    linear-gradient(180deg, rgba(5,10,14,.97), rgba(2,4,6,.97)); }
+:root[data-v="b"] .sf.o { border-top-width: 2px; } :root[data-v="b"] .sf.i { border-bottom-width: 2px; }
+:root[data-v="b"] .it { text-shadow: 0 0 14px rgba(94,242,255,.5); padding: 2px 10px; }
+:root[data-v="b"] .it.mine { text-shadow: 0 0 14px rgba(255,200,97,.55); }
+:root[data-v="b"] .it-s { letter-spacing: .05em;
+  background: radial-gradient(circle, currentColor 0 1.02px, transparent 1.32px) 0 0 / 2.9px 2.9px;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+:root[data-v="b"] .it-s i { font-size: 13px; vertical-align: 5px; margin-left: 7px; -webkit-text-fill-color: currentColor; }
+:root[data-v="b"] .it.mine .it-s::after { font-size: 11px; vertical-align: 5px; margin-left: 7px; }
+:root[data-v="b"] .it.up .it-s { font-size: 22px; }
+:root[data-v="b"] .it.up { text-shadow: none; }
+
+/* C · Pure light: no slab at all. Two lit edges, a haze of scanlines, and the card showing through. */
+:root[data-v="c"] { --sb: rgba(94,242,255,.07); --hi: rgba(160,248,255,.3); --plate: rgba(4,14,20,.97); }
+:root[data-v="c"] .sf.face { background:
+    repeating-linear-gradient(0deg, rgba(94,242,255,.075) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(94,242,255,.13), rgba(94,242,255,.03) 45%, rgba(255,79,216,.08)); }
+:root[data-v="c"] .sf.back { background: none; }
+:root[data-v="c"] .sf.o.i { box-shadow: 0 -1px 14px rgba(94,242,255,.6), inset 0 6px 14px -6px rgba(94,242,255,.35), 0 1px 14px rgba(255,79,216,.5), inset 0 -6px 14px -6px rgba(255,79,216,.28); }
+:root[data-v="c"] .shade i { background: rgba(94,242,255,.16); filter: blur(18px); }
+:root[data-v="c"] .it { text-shadow: -0.7px 0 rgba(255,79,216,.6), 0.7px 0 rgba(94,242,255,.6), 0 0 12px rgba(94,242,255,.75); }
+:root[data-v="c"] .it.up { box-shadow: 0 0 0 1px rgba(255,79,216,.3), 0 0 26px rgba(94,242,255,.4); }
+/* By day light cannot glow on paper, so it becomes tinted acetate with ink on it. */
+:root[data-v="c"][data-theme="light"] { --h-cyan: #005c70; --h-amber: #8f6208; --h-up: #11743f; --h-down: #b3261e;
+  --edge-o: rgba(0,120,145,.85); --edge-i: rgba(200,40,160,.6); --sb: rgba(0,130,155,.12); --hi: rgba(255,255,255,.75); --plate: #ffffff; }
+:root[data-v="c"][data-theme="light"] .sf.face { background:
+    repeating-linear-gradient(0deg, rgba(0,110,135,.07) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(0,150,180,.16), rgba(0,150,180,.05) 45%, rgba(220,60,180,.09)); }
+:root[data-v="c"][data-theme="light"] .sf.o.i { box-shadow: none; }
+:root[data-v="c"][data-theme="light"] .shade i { background: rgba(0,110,135,.14); }
+:root[data-v="c"][data-theme="light"] .it { text-shadow: -0.6px 0 rgba(200,40,160,.35), 0.6px 0 rgba(0,150,180,.35); }
+:root[data-v="c"][data-theme="light"] .it-more, :root[data-v="c"][data-theme="light"] .it-name { color: #59626e; text-shadow: none; }
+:root[data-v="c"][data-theme="light"] .it.up { border-color: #005c70; box-shadow: 0 10px 24px rgba(20,23,27,.2); }
+
 @media (max-width: 900px) { .intro { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -161,6 +242,7 @@ html, body { overflow-x: clip; }
 
 <div class="mock-bar" role="region" aria-label="Mockup controls">
   <span><b>Mockup</b> · the river · 32° · one band</span>
+  <span>Direction <span class="seg-ctl" id="segV"><button data-v="" aria-pressed="true">First version</button><button data-v="a">A · Desk glass</button><button data-v="b">B · Marquee</button><button data-v="c">C · Pure light</button></span></span>
   <span>Density <span class="seg-ctl" id="segDensity"><button data-v="3,40,16">3 lanes</button><button data-v="4,32,14" aria-pressed="true">4 lanes</button></span></span>
   <span>Depth <span class="seg-ctl" id="segDepth"><button data-v="18">Shallow</button><button data-v="22" aria-pressed="true">Medium</button><button data-v="36">Deep</button></span></span>
   <span>Theme <span class="seg-ctl" id="segTheme"><button data-v="dark" aria-pressed="true">Dark</button><button data-v="light">Light</button></span></span>
@@ -216,7 +298,14 @@ html, body { overflow-x: clip; }
   const bySym = {}; Q.forEach((q) => { q.code = CODE[q.symbol] || q.symbol; bySym[q.code] = q; });
   // Lanes from the corner inward; the lane nearest the corner is the shortest loop.
   let NL_DESK = 4;
-  
+  // Directions. axis: how the text clears the band (wrap = stepped along the diagonal, one = a single
+  // left edge, two = name on one edge, body on another). bill: a surfaced name squares up to the reader.
+  // drift: each lane's speed relative to the band, so it runs like a current and not a conveyor.
+  const VS = { '': { nl: 4, lane: 32, fs: 14, B: 22, axis: 'wrap', bill: false, drift: null, phAng: 11 },
+    a: { nl: 3, lane: 36, fs: 16, B: 24, c0: 54, axis: 'one', bill: true, drift: [0.8, 1.18, 0.94], phAng: 11 },
+    b: { nl: 2, lane: 50, fs: 26, B: 26, c0: 66, axis: 'one', bill: true, drift: [1.14, 0.84], phAng: 11, phFs: 22, phLane: 40 },
+    c: { nl: 3, lane: 38, fs: 17, B: 26, c0: 54, axis: 'one', bill: true, drift: [0.8, 1.18, 0.94], phAng: 11 } };
+  let V = VS[''];
   const $ = (s) => document.querySelector(s);
   const root = document.documentElement;
   const fmtP = (q) => q.kind === 'yield' ? q.price.toFixed(3) + '%' : q.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -252,10 +341,10 @@ html, body { overflow-x: clip; }
 
   function geometry() {
     const ph = phone();
-    const w = card.clientWidth, h = card.clientHeight, ang = ph ? 11 : 32, t = ang * Math.PI / 180;
+    const w = card.clientWidth, h = card.clientHeight, ang = ph ? V.phAng : 32, t = ang * Math.PI / 180;
     const nl = ph ? 2 : NL_DESK;
     return { ph, w, h, ang, nl, d: [Math.cos(t), -Math.sin(t), 0], n: [Math.sin(t), Math.cos(t), 0],
-      c0: ph ? 20 : 30, W: PAD * 2 + nl * LANE, B: ph ? Math.min(B, 18) : B, ns: ph ? NS_PHONE : NS_DESK };
+      c0: ph ? 20 : (V.c0 || 30), W: PAD * 2 + nl * LANE, B: ph ? Math.min(B, 18) : B, ns: ph ? NS_PHONE : NS_DESK };
   }
 
   // A loop at offset o across the band: where it meets the card's edges, and its length.
@@ -289,9 +378,20 @@ html, body { overflow-x: clip; }
   }
 
   function layoutText() {
+    text.style.paddingLeft = '';
     const cs = getComputedStyle(text);
     const ox = parseFloat(cs.paddingLeft), oy = parseFloat(cs.paddingTop), tw = text.clientWidth - ox - parseFloat(cs.paddingRight);
     const { n, c0, W } = G, cI = c0 + W + (G.ph ? 16 : 22);
+    if (!G.ph && V.axis !== 'wrap') {
+      const xAt = (y) => (cI - n[1] * y) / n[0], x1 = Math.max(ox, xAt(oy));   // where the band's clearance line is at height y
+      flt.style.cssText = 'display:none'; text.style.paddingLeft = x1 + 'px';
+      if (V.axis === 'two') {
+        const h1 = text.querySelector('h1'), yL = h1.offsetTop + h1.offsetHeight + 8, x2 = Math.max(ox, xAt(yL));
+        text.style.paddingLeft = x2 + 'px';
+        flt.style.cssText = `display:block;width:${x1 - x2}px;height:${yL - oy}px`;
+      }
+      return;
+    }
     const inside = (x, y) => n[0] * (x + ox) + n[1] * (y + oy) < cI;
     const rect = [[0, 0], [tw, 0], [tw, 2000], [0, 2000]], poly = [];
     for (let i = 0; i < 4; i++) {
@@ -384,7 +484,7 @@ html, body { overflow-x: clip; }
           const X = mul([C[0] - A[0], C[1] - A[1], C[2] - A[2]], 1 / 100), Y = mul(T, -segLen / 100);
           const o = add(A, mul(Y, -50));
           const el = document.createElement('div');
-          el.className = 'sf slat' + (v0 === 0 ? ' so' : '') + (v1 === W ? ' si' : '');
+          el.className = 'sf slat' + (v0 === 0 ? ' so' : '') + (v1 === W ? ' si' : '') + (N[2] > 0.4 && N[2] < 0.8 ? ' hi' : '');
           el.style.transform = `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${N[0]},${N[1]},${N[2]},0,${o[0].toFixed(2)},${o[1].toFixed(2)},${o[2].toFixed(2)},1)`;
           el.style.setProperty('--lit', (0.42 + 0.58 * Math.max(0, N[2])).toFixed(3));
           (z >= 0 ? sceneF : sceneB).appendChild(el);
@@ -410,7 +510,7 @@ html, body { overflow-x: clip; }
     const meas = document.createElement('div'); meas.style.cssText = 'position:absolute;visibility:hidden'; sceneF.appendChild(meas);
     meas.innerHTML = ORDER.map(itemHTML).join(''); const widest = Math.max(...[...meas.children].map((e) => e.offsetWidth)); meas.remove();
     const pitch = widest + (G.ph ? 14 : 8);
-    lanes = Array.from({ length: G.nl }, (_, k) => ({ k, lp: loopAt(G.c0 + PAD + (k + 0.5) * LANE) }));
+    lanes = Array.from({ length: G.nl }, (_, k) => ({ k, lp: loopAt(G.c0 + PAD + (k + 0.5) * LANE), drift: 0, dd: 0, sp: (V.drift && V.drift[k]) || 1 }));
     items = []; shownAt = {}; ORDER.forEach((c, i) => { shownAt[c] = -i; });
     lanes.forEach((ln) => {
       const count = Math.max(3, Math.floor(ln.lp.L / pitch)), sp = ln.lp.L / count;
@@ -430,7 +530,7 @@ html, body { overflow-x: clip; }
     paint();
   }
 
-  const posOf = (it) => it.base + it.off + travel;
+  const posOf = (it) => it.base + it.off + travel + it.ln.drift;
 
   function paint() {
     lanes.forEach((ln) => { ln.front = null; ln.bestD = 1e9; });
@@ -450,8 +550,12 @@ html, body { overflow-x: clip; }
       const ch = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], len = Math.hypot(...ch), T = mul(ch, 1 / len);
       const N0 = onLoop(lp, s).N; let N = norm(add(N0, mul(T, -dot(N0, T))));
       const L = it.lift, pos = add(mul(add(a, c), 0.5), mul(N, 2 + LIFT * L));
-      el.style.transform = m3(pos, T, N, it.wd, it.ht, (len / it.wd) * (1 + 0.22 * L), 1 + 0.22 * L);
       const facing = N[2];
+      if (V.bill && L > 0.001) {                     // surfacing: the plate turns out of the band's plane to face the reader
+        const e = L * L * (3 - 2 * L), Tb = norm(add(mul(T, 1 - e), [-e, 0, 0]));
+        let Nb = norm(add(mul(N, 1 - e), [0, 0, e])); Nb = norm(add(Nb, mul(Tb, -dot(Nb, Tb))));
+        el.style.transform = m3(pos, Tb, Nb, it.isUp ? it.pw : it.wd, it.isUp ? it.ph : it.ht, 1 + 0.1 * L, 1 + 0.1 * L);
+      } else el.style.transform = m3(pos, T, N, it.wd, it.ht, (len / it.wd) * (1 + 0.22 * L), 1 + 0.22 * L);
       el.style.opacity = facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.16 * -facing).toFixed(3);
       const wantFront = pos[2] >= 0;
       if (wantFront !== it.inFront) { (wantFront ? sceneF : sceneB).appendChild(el); it.inFront = wantFront; }
@@ -494,11 +598,13 @@ html, body { overflow-x: clip; }
     const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
     let dT = 0;
     if (!dragging) { vel += (target - vel) * Math.min(1, dt * 2.2); dT = vel * dt; travel += dT; }
+    lanes.forEach((ln) => { ln.dd = dragging ? 0 : target * (ln.sp - 1) * dt; ln.drift += ln.dd; });
     items.forEach((it) => {
-      if (it.held) it.off -= dT;                                  // a surfaced name stays put; the current runs under it
+      if (it.held) it.off -= dT + it.ln.dd;                               // a surfaced name stays put; the current runs under it
       if (it.offTo != null) { const k = Math.min(1, dt * 3.5); it.off += (it.offTo - it.off) * k; if (Math.abs(it.offTo - it.off) < 0.3) { it.off = it.offTo; it.offTo = null; } }
       it.lift += (it.liftTo - it.lift) * Math.min(1, dt * 9);
-      it.el.classList.toggle('up', it.lift > 0.45);
+      const up = it.lift > 0.45;
+      if (up !== it.isUp) { it.isUp = up; it.el.classList.toggle('up', up); it.pw = it.el.offsetWidth; it.ph = it.el.offsetHeight; }
     });
     aimCamera(t); paint(); schedule();
   }
@@ -516,7 +622,10 @@ html, body { overflow-x: clip; }
   function surface(it) { if (!it || it.held) return; items.forEach((o) => { if (o.held && o !== it) sink(o); }); it.held = true; it.offTo = null; it.liftTo = 1; schedule(); }
   function sink(it) { if (!it || !it.held) return; it.held = false; it.liftTo = 0; settle(it); schedule(); }
   card.addEventListener('pointerover', (e) => { if (!dragging && e.pointerType !== 'touch') surface(itemOf(e.target)); });
-  card.addEventListener('pointerout', (e) => { const it = itemOf(e.target); if (it && itemOf(e.relatedTarget) !== it && !dragging) sink(it); });
+  let sinkT = 0;
+  card.addEventListener('pointerover', (e) => { const it = itemOf(e.target); if (it && it.held) clearTimeout(sinkT); }, true);
+  card.addEventListener('pointerout', (e) => { const it = itemOf(e.target); if (!it || itemOf(e.relatedTarget) === it || dragging) return;
+    if (V.bill) { clearTimeout(sinkT); sinkT = setTimeout(() => sink(it), 120); } else sink(it); });
 
   card.addEventListener('pointermove', (e) => {
     const b = card.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width, ny = (e.clientY - b.top) / b.height;
@@ -556,7 +665,7 @@ html, body { overflow-x: clip; }
 
   grip.addEventListener('keydown', (e) => {
     const ln = lanes[keyLane];
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { items.forEach(sink); travel += (e.key === 'ArrowLeft' ? 1 : -1) * ln.lp.L / ln.codes.length; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { items.forEach(sink); travel += (e.key === 'ArrowLeft' ? 1 : -1) * ln.lp.L / items.filter((it) => it.ln === ln).length; }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { items.forEach(sink); keyLane = Math.max(0, Math.min(lanes.length - 1, keyLane + (e.key === 'ArrowUp' ? -1 : 1))); }
     else if ((e.key === 'Enter' || e.key === ' ') && ln.front) { openPop(ln.front.el.dataset.s, ln.front.el); return e.preventDefault(); }
     else return;
@@ -588,10 +697,12 @@ html, body { overflow-x: clip; }
   });
   seg('#segDepth', (v) => { B = +v; build(); });
   seg('#segDensity', (v) => { const [nl, lane, fs] = v.split(',').map(Number); NL_DESK = nl; LANE = lane; root.style.setProperty('--its', fs + 'px'); build(); });
+  const applyV = () => { const ph = phone(); NL_DESK = V.nl; B = V.B; LANE = ph && V.phLane ? V.phLane : V.lane; root.style.setProperty('--its', (ph && V.phFs ? V.phFs : V.fs) + 'px'); };
+  seg('#segV', (v) => { V = VS[v]; if (v) root.dataset.v = v; else delete root.dataset.v; applyV(); build(); });
   seg('#segTheme', (v) => { root.dataset.theme = v; });
   seg('#segMotion', (v) => { root.dataset.motion = v; cruise(); });
   const params = new URLSearchParams(location.search);
-  [['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
+  [['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
     const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
   build(); cruise(); aimCamera(0);
   window.__mock = { stop: () => { target = 0; vel = 0; }, set: (t) => { travel = t; paint(); },
