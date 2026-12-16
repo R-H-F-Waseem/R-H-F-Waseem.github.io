@@ -267,6 +267,7 @@ html, body { overflow-x: clip; }
 :root[data-ring] { --haze: rgba(190,220,240,.06); --scan: rgba(205,228,245,.07); --glow-o: rgba(245,181,68,.22); --glow-i: rgba(190,220,240,.14); }
 :root[data-ring][data-theme="light"] { --haze: rgba(60,80,100,.07); --scan: rgba(20,23,27,.06); --glow-o: rgba(143,98,8,.16); --glow-i: rgba(20,23,27,.08); }
 :root[data-ring] .shade { display: none; }
+:root[data-ring] .it:not(.up) { padding: 1px 5px; }
 @media (min-width: 901px) { :root[data-ring] .desk { padding-top: 128px; } }
 :root[data-ring] .sf.sf.sf.slat { opacity: var(--lit); background:
     linear-gradient(90deg, var(--eo) 0 1.5px, transparent 1.5px calc(100% - 1.5px), var(--ei) calc(100% - 1.5px)),
@@ -352,7 +353,8 @@ html, body { overflow-x: clip; }
   // ring: a rigid elliptical hoop. D = depth toward the reader, k = lean (how much of the hoop's roundness
   // you see), g = clearance outside the card, K = panels. Its ends are square, so it must clear the card's
   // edges across its whole width: that is why it is one lane wide.
-  VS.e = { css: 'd', ang: 16, nl: 3, lane: 30, pad: 5, fs: 17, phLane: 34, phFs: 20, B: 26, c0: 30, axis: 'beside', bill: true, drift: [0.86, 1.14, 0.95], phAng: 11,
+  VS.e = { css: 'd', ang: 16, nl: 3, lane: 30, pad: 5, fs: 17, phLane: 34, phFs: 20, B: 26, c0: 30, axis: 'beside', bill: true, drift: null, phAng: 11, free: true,
+    sizes: [[24, 'mine', 6], [19, 'rest', 9], [15, 'all', 22], [12, 'all', 40]], phSizes: [[22, 'mine', 3], [18, 'rest', 6], [15, 'all', 30], [12, 'all', 30]],
     ring: { D: 110, k: 0.6, g: 5, K: 40 }, phRing: { D: 44, k: 0.5, g: 5, K: 30 } };
   const NT = 160;
   function ringAt(o, f) {
@@ -618,7 +620,34 @@ html, body { overflow-x: clip; }
     const pitch = widest + (G.ph ? 14 : 8);
     lanes = Array.from({ length: G.nl }, (_, k) => ({ k, lp: loopAt(G.c0 + PAD + (k + 0.5) * LANE), drift: 0, dd: 0, sp: (V.drift && V.drift[k]) || 1 }));
     items = []; shownAt = {}; ORDER.forEach((c, i) => { shownAt[c] = -i; });
-    lanes.forEach((ln) => {
+    const free = G.ring && V.free;
+    if (free) {
+      // No lanes. Names of mixed sizes are dropped onto the unrolled hoop (L long, W wide) wherever they fit,
+      // biggest first, so the small ones fill the gaps. The same seed gives the same arrangement every time.
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const L = G.rU.L, Wi = W - 2 * PAD, ln = { k: 0, lp: loopAt(G.c0 + W / 2), drift: 0, dd: 0, sp: 1 }, placed = [];
+      lanes = [ln];
+      const arc = (a, b) => { const x = Math.abs(a - b) % L; return Math.min(x, L - x); };
+      const fits = (c, s0, v0, w, h) => placed.every((q) => (q.c !== c || arc(q.s, s0) > L * 0.16)
+        && (arc(q.s, s0) > (q.w + w) / 2 + GAPS || v0 + h + GAPV <= q.v || q.v + q.h + GAPV <= v0));
+      const GAPS = G.ph ? 7 : 9, GAPV = -2, sizes = G.ph ? V.phSizes : V.sizes; let turn = 0;
+      sizes.forEach(([fs, who, cap]) => {
+        const pool = ORDER.filter((c) => who === 'mine' ? MINE.has(c) : who === 'rest' ? !MINE.has(c) : true);
+        for (let n = 0, miss = 0; n < cap && miss < pool.length && items.length < 62;) {
+          const c = pool[turn++ % pool.length], tmp = document.createElement('div'); tmp.innerHTML = itemHTML(c);
+          const el = tmp.firstChild; el.style.setProperty('--its', fs + 'px'); sceneF.appendChild(el);
+          const w = el.offsetWidth, h = el.offsetHeight; let ok = null;
+          for (let t = 0; t < 40 && !ok && h <= Wi; t++) { const s0 = rnd() * L, v0 = rnd() * (Wi - h); if (fits(c, s0, v0, w, h)) ok = [s0, v0]; }
+          // random drops jam at about half full, so after that sweep the whole hoop for any gap this name fits
+          for (let i = 0, s1 = rnd() * L; i < L / 5 && !ok && h <= Wi; i++) for (let v0 = 0; v0 <= Wi - h && !ok; v0 += 3) { const s0 = (s1 + i * 5) % L; if (fits(c, s0, v0, w, h)) ok = [s0, v0]; }
+          if (!ok) { el.remove(); miss++; continue; }
+          miss = 0; n++; placed.push({ c, s: ok[0], v: ok[1], w, h });
+          items.push({ el, ln, flp: loopAt(G.c0 + PAD + ok[1] + h / 2), base: ok[0], off: 0, offTo: null, held: false, lift: 0, liftTo: 0,
+            bob: 0, inFront: true, wd: w, ht: h, code: c, prevS: null });
+        }
+      });
+    }
+    if (!free) lanes.forEach((ln) => {
       const count = Math.max(3, Math.floor(ln.lp.L / pitch)), sp = ln.lp.L / count;
       for (let i = 0; i < count; i++) {
         const el = document.createElement('button'); sceneF.appendChild(el);
@@ -628,7 +657,7 @@ html, body { overflow-x: clip; }
     });
     // First fill: whatever is on view or about to be gets a distinct name.
     const order = items.slice().sort((a, b) => zoneRank(a) - zoneRank(b));
-    order.forEach((it) => setCode(it, nextCode(it)));
+    if (!free) order.forEach((it) => setCode(it, nextCode(it)));
 
     const g0 = add(mul(n, G.c0), mul(d, loopAt(G.c0 + W).umin - 40));
     Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: Math.hypot(w, h) + 80 + 'px', height: W + G.bow + 'px', transform: `rotate(${-ang}deg)` });
@@ -644,7 +673,7 @@ html, body { overflow-x: clip; }
       const L0 = it.ln.lp.L, sw0 = G.ring ? L0 * 0.75 : 2 * it.ln.lp.S + Math.PI * G.B - 12, sNow = ((posOf(it) % L0) + L0) % L0;
       if (it.prevS != null && !it.held) {
         const crossed = (it.prevS < sw0 && sNow >= sw0 && sNow - it.prevS < L0 / 2) || (it.prevS >= sw0 && sNow < sw0 && it.prevS - sNow < L0 / 2);
-        if (crossed) setCode(it, nextCode(it));
+        if (crossed && !it.flp) setCode(it, nextCode(it));
       }
       it.prevS = sNow;
     });
@@ -675,6 +704,7 @@ html, body { overflow-x: clip; }
   }
   // Each name bobs a little across its lane, like something carried on water.
   function ln_lp(it) {
+    if (it.flp) return it.flp;
     if (reduce() || G.ring) return it.ln.lp;
     const o = it.ln.lp.o + Math.sin(now / 900 + it.bob) * 2.2 * (1 - it.lift);
     return o === it.lp?.o ? it.lp : (it.lp = loopAt(o));
@@ -728,7 +758,9 @@ html, body { overflow-x: clip; }
   /* ── Hover: surface and hold ── */
   const itemOf = (el) => el && el.closest && items.find((it) => it.el === el.closest('.it'));
   function surface(it) { if (!it || it.held) return; items.forEach((o) => { if (o.held && o !== it) sink(o); }); it.held = true; it.offTo = null; it.liftTo = 1; schedule(); }
-  function sink(it) { if (!it || !it.held) return; it.held = false; it.liftTo = 0; settle(it); schedule(); }
+  function sink(it) { if (!it || !it.held) return; it.held = false; it.liftTo = 0;
+    if (it.flp) { const L = it.ln.lp.L; it.off = ((it.off + L / 2) % L + L) % L - L / 2; it.offTo = 0; } else settle(it);   // a free name swims back to its own gap
+    schedule(); }
   card.addEventListener('pointerover', (e) => { if (!dragging && e.pointerType !== 'touch') surface(itemOf(e.target)); });
   let sinkT = 0;
   card.addEventListener('pointerover', (e) => { const it = itemOf(e.target); if (it && it.held) clearTimeout(sinkT); }, true);

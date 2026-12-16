@@ -143,6 +143,20 @@ change the angle. `?v=e` is now this version.
 - 76 elements in the scene, 60 fps in headless Chromium.
 - At 1440 px the hoop's left tip is cut by the screen edge by a few px.
 
+## Sixth pass: no lanes
+
+The owner asked for the names to flow with no lanes, filling gaps while staying readable.
+
+- **Packing.** Names in four sizes (24 px for the owner's three, then 19, 15, 12) are dropped onto
+  the unrolled hoop biggest first. Random drops jam at about half full, so after 40 tries each
+  name sweeps the whole hoop for any gap it fits. The seed is fixed, so the arrangement is the
+  same on every load.
+- **45 names on the hoop** from the 16 symbols; the same symbol is kept at least 16% of the way
+  round from its twin.
+- The arrangement is fixed, so names no longer swap as they pass behind, and the whole hoop
+  turns at one speed. A surfaced name swims back to its own gap on release.
+- 85 elements in the scene, 60 fps in headless Chromium.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.
