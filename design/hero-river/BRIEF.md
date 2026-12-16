@@ -224,6 +224,14 @@ names 15 to 31 px, 60 px between the hero row and the thesis board. The hero car
 100 the hoop's lower tip clears the thesis board; at 118 it touched the heading. Thesis board
 starts at 503 px (live: 370).
 
+**Back to the earlier size, and a second band** (the owner felt the larger band added little
+presence). `band-reverted.png`: `?v=e&name=edge&ang=35&c0=128&gap=60`, band 96 px wide, card
+inset worked out from the hoop, thesis board at 476 px. `band-second.png` adds `&r2=1`: a slim
+second hoop nearer the top-left corner, turning the other way, all amber, carrying the owner's
+five pieces of work as short labels. A hoop's length is set by how far it sits from the corner,
+so this one is about 150 px long and shows one label on its face at a time. News headlines will
+not fit on it.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

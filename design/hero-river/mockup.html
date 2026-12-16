@@ -268,6 +268,8 @@ html, body { overflow-x: clip; }
 :root[data-ring][data-theme="light"] { --haze: rgba(60,80,100,.07); --scan: rgba(20,23,27,.06); --glow-o: rgba(143,98,8,.16); --glow-i: rgba(20,23,27,.08); }
 :root[data-ring] .shade { display: none; }
 :root[data-ring] .it:not(.up) { padding: 1px 5px; }
+:root[data-ring] .it.lab .it-s::after { content: none; }
+:root[data-ring] .it.lab.up .it-s { font-size: 15px; }
 /* Frame matched to the live page: ribbons 69 px, nav 52 px. The live gap above the card is 14 px; the hoop needs 128. */
 :root[data-ring] .ribbon { height: 69px; }
 /* Layout change for the hoop (desktop). The page keeps the live 14 px gap under the nav. The card drops by the
@@ -372,11 +374,12 @@ html, body { overflow-x: clip; }
     rows: 3, fs2: [13, 25], phFs2: [13, 22],
     ring: { D: 110, k: 0.6, g: 5, K: 40 }, phRing: { D: 44, k: 0.5, g: 5, K: 30 } };
   const NT = 160;
-  function ringAt(o, f) {
-    const R = G.ring, z = R.D * Math.sin(f), q = add(mul(G.n, o + R.k * z), mul(G.d, G.rU.uc + G.rU.a * Math.cos(f)));
+  function ringAt(o, f, g = G) {
+    const R = g.ring, z = R.D * Math.sin(f), q = add(mul(G.n, o + R.k * z), mul(G.d, g.rU.uc + g.rU.a * Math.cos(f)));
     return [q[0] + M, q[1] + M, z];
   }
   let belowH = 120, besideX = 500;
+  const WORK = [['SYK DCF', 'Stryker DCF model'], ['M&amp;A PAPER', 'Stryker M&amp;A white paper'], ['TRADING', 'Trading report'], ['FINDEX', 'FINDEX SaaS plan'], ['ECON', 'Econometrics notebooks']];
   let V = VS[''];
   const $ = (s) => document.querySelector(s);
   const root = document.documentElement;
@@ -433,11 +436,11 @@ html, body { overflow-x: clip; }
     const { d } = G, b = G.B, z = [0, 0, 1], S = lp.S;
     s = ((s % lp.L) + lp.L) % lp.L;
     if (lp.ring) {
-      const R = G.ring, tab = G.rU.tab; let lo = 0, hi = NT;
+      const g = lp.g || G, R = g.ring, tab = g.rU.tab; let lo = 0, hi = NT;
       while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tab[m] <= s) lo = m; else hi = m; }
       const f = (lo + (s - tab[lo]) / (tab[hi] - tab[lo])) / NT * 2 * Math.PI, cf = Math.cos(f), sf = Math.sin(f);
-      const Tr = norm(add(add(mul(d, -G.rU.a * sf), [0, 0, R.D * cf]), mul(G.n, R.k * R.D * cf)));
-      return { pos: ringAt(lp.o, f), T: Tr, N: norm(cross(G.n, Tr)) };
+      const Tr = norm(add(add(mul(d, -g.rU.a * sf), [0, 0, R.D * cf]), mul(G.n, R.k * R.D * cf)));
+      return { pos: ringAt(lp.o, f, g), T: Tr, N: norm(cross(G.n, Tr)) };
     }
     let u, zz, T, N;
     let bo = 0;
@@ -679,6 +682,31 @@ html, body { overflow-x: clip; }
         });
       }
     }
+    if (free && V.ring2 && !G.ph) {
+      // A second, slim hoop nearer the corner, turning the other way. The big hoop is the market; this one is the
+      // owner's own work, so it is all amber. Same angle, so the two read as a pair.
+      const R = V.ring2, W2 = R.w, ends = [R.c0, R.c0 + W2].map(loopAt);
+      const uT = Math.max(...ends.map((e) => e.umax)) + R.g, uB = Math.min(...ends.map((e) => e.umin)) - R.g, a = (uT - uB) / 2, tab = new Float32Array(NT + 1);
+      let L = 0, q = null; for (let i = 0; i <= NT; i++) { const f = i / NT * 2 * Math.PI, c = [a * Math.cos(f), R.D * Math.sin(f)];
+        if (q) L += Math.hypot(c[0] - q[0], (c[1] - q[1]) * Math.hypot(1, R.k)); tab[i] = L; q = c; }
+      const g2 = { ring: R, rU: { uc: (uT + uB) / 2, a, tab, L } };
+      for (let i = 0; i < R.K; i++) {
+        const f0 = i / R.K * 2 * Math.PI, f1 = (i + 1) / R.K * 2 * Math.PI, A = ringAt(R.c0, f0, g2), A1 = ringAt(R.c0, f1, g2), C = ringAt(R.c0 + W2, f0, g2);
+        const X = mul([C[0] - A[0], C[1] - A[1], C[2] - A[2]], 0.01), Y = mul([A1[0] - A[0], A1[1] - A[1], A1[2] - A[2]], 0.01), N = norm(cross(X, Y));
+        const el = document.createElement('div'), near = Math.sin((f0 + f1) / 2) > 0;
+        el.className = 'sf slat so si';
+        el.style.transform = `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${N[0]},${N[1]},${N[2]},0,${A[0].toFixed(2)},${A[1].toFixed(2)},${A[2].toFixed(2)},1)`;
+        el.style.setProperty('--lit', ((near ? 1 : 0.42) * (0.7 + 0.3 * (1 - Math.abs(N[2])))).toFixed(3));
+        (near ? sceneF : sceneB).appendChild(el);
+      }
+      const ln2 = { k: 9, dir: -1, drift: 0, dd: 0, sp: 1, lp: { o: R.c0 + W2 / 2, L, S: L / 2, ring: true, g: g2 } };
+      const made = WORK.map(([short, full]) => { const el = document.createElement('button'); el.type = 'button'; el.tabIndex = -1; el.className = 'it mine lab'; el.dataset.s = '';
+        el.setAttribute('aria-label', full); el.style.setProperty('--its', R.fs + 'px');
+        el.innerHTML = `<span class="it-s">${short}</span><span class="it-name">${full}</span>`; sceneF.appendChild(el); return [el, el.offsetWidth, el.offsetHeight]; });
+      const gap = (L - made.reduce((t, m) => t + m[1], 0)) / made.length; let at = 0;
+      made.forEach(([el, w, h]) => { items.push({ el, ln: ln2, flp: ln2.lp, base: at + w / 2, off: 0, offTo: null, held: false, lift: 0, liftTo: 0,
+        bob: 0, inFront: true, wd: w, ht: h, code: '', prevS: null }); at += w + gap; });
+    }
     if (!free) lanes.forEach((ln) => {
       const count = Math.max(3, Math.floor(ln.lp.L / pitch)), sp = ln.lp.L / count;
       for (let i = 0; i < count; i++) {
@@ -697,7 +725,7 @@ html, body { overflow-x: clip; }
     paint();
   }
 
-  const posOf = (it) => it.base + it.off + travel + it.ln.drift;
+  const posOf = (it) => it.base + it.off + (it.ln.dir || 1) * travel + it.ln.drift;
 
   function paint() {
     lanes.forEach((ln) => { ln.front = null; ln.bestD = 1e9; });
@@ -770,7 +798,7 @@ html, body { overflow-x: clip; }
     if (!dragging) { vel += (target - vel) * Math.min(1, dt * 2.2); dT = vel * dt; travel += dT; }
     lanes.forEach((ln) => { ln.dd = dragging ? 0 : target * (ln.sp - 1) * dt; ln.drift += ln.dd; });
     items.forEach((it) => {
-      if (it.held) it.off -= dT + it.ln.dd;                               // a surfaced name stays put; the current runs under it
+      if (it.held) it.off -= (it.ln.dir || 1) * dT + it.ln.dd;                               // a surfaced name stays put; the current runs under it
       if (it.offTo != null) { const k = Math.min(1, dt * 3.5); it.off += (it.offTo - it.off) * k; if (Math.abs(it.offTo - it.off) < 0.3) { it.off = it.offTo; it.offTo = null; } }
       it.lift += (it.liftTo - it.lift) * Math.min(1, dt * 9);
       const up = it.lift > 0.45;
@@ -848,6 +876,7 @@ html, body { overflow-x: clip; }
 
   const pop = $('#pop');
   function openPop(code, from) {
+    if (!bySym[code]) return;
     const q = bySym[code], r = from.getBoundingClientRect();
     $('#popT').textContent = code;
     $('#popQ').innerHTML = `<span class="chg">${fmtP(q)}</span> <span class="chg ${q.pct >= 0 ? 'up' : 'down'}">${q.pct >= 0 ? '+' : ''}${q.pct.toFixed(2)}%</span>`;
@@ -880,7 +909,8 @@ html, body { overflow-x: clip; }
   { const n = (k) => params.get(k) && +params.get(k);
     if (n('ang')) VS.e.ang = n('ang'); if (n('c0')) VS.e.c0 = n('c0'); if (n('lane')) VS.e.lane = n('lane');
     if (n('fmin')) VS.e.fs2[0] = n('fmin'); if (n('fmax')) VS.e.fs2[1] = n('fmax'); if (n('D')) VS.e.ring.D = n('D'); if (n('k')) VS.e.ring.k = n('k');
-    if (n('gap')) document.querySelector('.intro').style.marginBottom = n('gap') - 12 + 'px'; }
+    if (n('gap')) document.querySelector('.intro').style.marginBottom = n('gap') - 12 + 'px';
+    if (n('r2')) VS.e.ring2 = { c0: n('r2c') || 44, w: n('r2w') || 28, fs: 13, D: n('r2D') || 46, k: 0.55, g: 5, K: 24 }; }
   [['name', '#segName'], ['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
     const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
   build(); cruise(); aimCamera(0);
