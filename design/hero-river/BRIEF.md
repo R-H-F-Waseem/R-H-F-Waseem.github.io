@@ -274,6 +274,17 @@ The mockup ticks prices on a timer and its chart lines are invented; the site wo
 and the relay's chart data. The clock treats weekdays 9:30 to 16:00 New York time as open and
 does not know holidays; the site's own market-status logic should drive it.
 
+## Phones
+
+`phone-hub.png`. The hoop lies across the top of the card at 11 degrees with two rows. The
+readout is a strip under it, headline on the left and detail on the right, with a fixed height so
+the page does not jump as it changes. The name stays inside the card. The card drops far enough
+that the hoop's far side clears the nav. Touch: the first tap on a name surfaces it and puts it
+on the readout; a second tap opens it; a tap elsewhere lets it go. 60 fps in headless Chromium
+emulating an iPhone 13; no horizontal scroll.
+
+The build plan is in `BUILD-PLAN.md`.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

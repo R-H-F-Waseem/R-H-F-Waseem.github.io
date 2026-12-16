@@ -330,8 +330,16 @@ html, body { overflow-x: clip; }
 :root[data-ring] .ribbon { height: 69px; }
 /* Layout change for the hoop (desktop). The page keeps the live 14 px gap under the nav. The card drops by the
    height the hoop needs, and the name moves up out of the card into that space, as a masthead beside the hoop. */
+:root[data-ring] .desk { padding-top: 14px; }
+/* Phones: the hoop lies across the top of the card, the readout is a strip under it, and the name stays inside. */
+@media (max-width: 900px) {
+  :root[data-read] #read { position: static; display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; min-height: 98px;
+    margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); clear: both; }
+  #read .rb { flex: none; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (min-width: 901px) {
-  :root[data-ring] .desk { padding-top: 14px; }
+  :root[data-ring] .intro { margin-bottom: var(--hero-gap, 0px); }
   /* Where the name goes (?name=): above the card (default), inside it, or sitting on its top edge. */
   :root[data-ring]:not([data-name]) .intro-text h1 { position: absolute; left: var(--tx); bottom: calc(100% + 12px); margin: 0; font-size: 3.9rem; white-space: nowrap; }
   :root[data-ring][data-name="inside"] .intro-text .eyebrow { position: absolute; left: var(--tx); bottom: calc(100% + 10px); margin: 0; white-space: nowrap; }
@@ -581,6 +589,7 @@ html, body { overflow-x: clip; }
   let faces = [];
   function build() {
     PAD = V.pad || 8; card.style.marginTop = ''; card.style.marginLeft = '';
+    { const rd = $('#read'), ph = phone() && !!V.ring; if (ph && rd.parentNode !== text) text.insertBefore(rd, flt.nextSibling); else if (!ph && rd.parentNode !== card) card.insertBefore(rd, text); }
     G = geometry(); layoutText(); G = geometry();
     G.Smax = Math.max(...[0, 0.5, 1].map((k) => loopAt(G.c0 + k * (PAD * 2 + G.nl * LANE)).S));
     const { w, h, d, n, ang, W, ns } = G, b = G.B, sw = W / ns;
@@ -630,6 +639,8 @@ html, body { overflow-x: clip; }
       for (let i = 0; i <= NT; i++) { const f = i / NT * 2 * Math.PI, c = [a * Math.cos(f), R.D * Math.sin(f)];
         if (q) L += Math.hypot(c[0] - q[0], (c[1] - q[1]) * Math.hypot(1, R.k)); tab[i] = L; q = c; }
       G.rU = { uc: (uT + uB) / 2, a, tab, L };
+      if (G.ph) { let topY = 0; for (let i = 0; i <= 80; i++) topY = Math.min(topY, ringAt(G.c0, i / 80 * 2 * Math.PI)[1] - M, ringAt(G.c0 + W, i / 80 * 2 * Math.PI)[1] - M);
+        card.style.marginTop = Math.ceil(-topY + 4) + 'px'; }
       if (!G.ph && V.axis === 'beside') {               // the text stands to the right of the hoop, on one edge
         let right = 0; for (let i = 0; i <= 40; i++) right = Math.max(right, ringAt(G.c0 + W, i / 40 * Math.PI)[0] - M);
         besideX = Math.round(right + 30); text.style.paddingLeft = besideX + 'px'; root.style.setProperty('--tx', besideX + 'px');
@@ -886,28 +897,28 @@ html, body { overflow-x: clip; }
     el.innerHTML = [...txt].map((ch, i) => `<span class="${!reduce() && old && old[i] !== ch && /\d/.test(ch) ? (up ? 'ru' : 'rd') : ''}">${ch}</span>`).join(''); };
   function chartHTML(c) {
     const q = bySym[c], up = q.pct >= 0, w = 104, h = 30, k = walk(c, w, h);
-    return `<div><span class="r-sym${MINE.has(c) ? ' mine' : ''}">${c}</span><span class="r-chg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(q.pct).toFixed(2)}%</span></div>`
-      + `<div class="r-px">${fmtP(q)}</div><div class="r-nm">${q.label}${MINE.has(c) ? ' · mine' : ''}</div>`
-      + `<svg width="${w}" height="${h}" class="${up ? 'up' : 'down'}"><line x1="0" x2="${w}" y1="${k.zero}" y2="${k.zero}" stroke="var(--line-strong)" stroke-dasharray="2 3"/><polyline points="${k.pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+    return `<div class="ra"><div><span class="r-sym${MINE.has(c) ? ' mine' : ''}">${c}</span><span class="r-chg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(q.pct).toFixed(2)}%</span></div>`
+      + `<div class="r-px">${fmtP(q)}</div><div class="r-nm">${q.label}${MINE.has(c) ? ' · mine' : ''}</div></div>`
+      + `<div class="rb"><svg width="${w}" height="${h}" class="${up ? 'up' : 'down'}"><line x1="0" x2="${w}" y1="${k.zero}" y2="${k.zero}" stroke="var(--line-strong)" stroke-dasharray="2 3"/><polyline points="${k.pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></div>`;
   }
   const etNow = () => { const o = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })
     .formatToParts(new Date()).map((x) => [x.type, x.value])); return { h: +o.hour % 24, m: +o.minute, s: +o.second, wd: o.weekday }; };
   function clockHTML() {
     const t = etNow(), mins = t.h * 60 + t.m, open = !['Sat', 'Sun'].includes(t.wd) && mins >= 570 && mins < 960, left = 960 - mins, fr = open ? (mins - 570) / 390 : mins >= 960 ? 1 : 0, p2 = (v) => String(v).padStart(2, '0');
-    return `<div class="k"><span style="color:${open ? 'var(--up)' : 'var(--faint)'}">●</span> NYSE ${open ? 'open' : 'closed'}</div>`
-      + `<div class="big" style="font-family:var(--f-mono);font-weight:500;font-size:29px;margin-top:5px">${p2(t.h)}:${p2(t.m)}<span class="sec">:${p2(t.s)}</span><span style="font-size:12px;color:var(--muted);margin-left:6px">ET</span></div>`
-      + `<div class="sub">${open ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : 'opens 9:30 ET'}</div><div class="bar" style="width:124px;margin-top:11px"><u style="width:${(fr * 124).toFixed(0)}px"></u><b style="left:${(fr * 124).toFixed(0)}px"></b></div>`
-      + `<div class="k" style="margin-top:6px;width:124px;display:flex;justify-content:space-between;font-size:9px"><span>9:30</span><span>4:00</span></div>`;
+    return `<div class="ra"><div class="k"><span style="color:${open ? 'var(--up)' : 'var(--faint)'}">●</span> NYSE ${open ? 'open' : 'closed'}</div>`
+      + `<div class="big" style="font-family:var(--f-mono);font-weight:500;font-size:29px;margin-top:5px">${p2(t.h)}:${p2(t.m)}<span class="sec">:${p2(t.s)}</span><span style="font-size:12px;color:var(--muted);margin-left:6px">ET</span></div></div>`
+      + `<div class="rb"><div class="sub">${open ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : 'opens 9:30 ET'}</div><div class="bar" style="width:124px;margin-top:11px"><u style="width:${(fr * 124).toFixed(0)}px"></u><b style="left:${(fr * 124).toFixed(0)}px"></b></div>`
+      + `<div class="k" style="margin-top:6px;width:124px;display:flex;justify-content:space-between;font-size:9px"><span>9:30</span><span>4:00</span></div></div>`;
   }
   const RES = [['Stryker M&amp;A<br>white paper', 'Est. 34% overvalued'], ['Trading<br>report', 'Simulated $1M book ▲ 8%+'], ['FINDEX<br>SaaS plan', 'Pro $20 · Enterprise $75'], ['Econometrics<br>notebooks', 'Monte Carlo · 5,000 runs']];
-  const resHTML = (i) => `<div class="k a">From my research</div><div class="t">${RES[i][0]}</div><div class="sub">${RES[i][1]}</div><div class="go">Open →</div>`;
+  const resHTML = (i) => `<div class="ra"><div class="k a">From my research</div><div class="t">${RES[i][0]}</div></div><div class="rb"><div class="sub">${RES[i][1]}</div><div class="go">Open →</div></div>`;
   // The hub. Clock, then the DCF gauge, clock, then one piece of research, and round again. Pointing at a name on
   // the band interrupts with that name's chart; a moment after the pointer leaves, the clock comes back.
   const hub = () => root.dataset.read === 'hub';
   let rMode = '', rArg = null, rStep = 0, rRes = 0, rTimer = 0, rHold = false;
   function show(mode, arg) {
     rMode = mode; rArg = arg; const el = $('#read');
-    const put = () => { el.innerHTML = rMode === 'clock' ? clockHTML() : rMode === 'dcf' ? `<div class="k a">From my research</div><div style="margin-top:5px">${FILL.dcf()}</div>` : rMode === 'res' ? resHTML(rArg) : chartHTML(rArg); };
+    const put = () => { el.innerHTML = rMode === 'clock' ? clockHTML() : rMode === 'dcf' ? FILL.dcf().replace('<div class="ra">', '<div class="ra"><div class="k a" style="margin-bottom:5px">From my research</div>') : rMode === 'res' ? resHTML(rArg) : chartHTML(rArg); };
     if (reduce()) return put();
     el.classList.remove('flick'); void el.offsetWidth; el.classList.add('flick'); setTimeout(put, 120);
   }
@@ -940,9 +951,9 @@ html, body { overflow-x: clip; }
   }
   const FILL = {
     dcf: () => { const q = bySym.SYK, dcf = 282.47, lo = 262, hi = 302, x = (v) => ((v - lo) / (hi - lo) * 128).toFixed(0), d = (q.price / dcf - 1) * 100;
-      return `<div><span class="big" style="color:var(--accent)">SYK</span><span class="r-chg" style="color:var(--text);font-size:15px">${fmtP(q)}</span></div>`
-        + `<div class="sub" style="margin-top:6px"><span class="${d >= 0 ? 'down' : 'up'}" style="font-family:var(--f-mono)">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</span> vs my DCF value</div>`
-        + `<div class="bar" style="width:128px;margin-top:26px"><i style="left:${x(dcf)}px"></i><em style="left:${x(dcf)}px">DCF 282</em><b style="left:${x(q.price)}px"></b></div>`; },
+      return `<div class="ra"><div><span class="big" style="color:var(--accent)">SYK</span><span class="r-chg" style="color:var(--text);font-size:15px">${fmtP(q)}</span></div></div>`
+        + `<div class="rb"><div class="sub" style="margin-top:6px"><span class="${d >= 0 ? 'down' : 'up'}" style="font-family:var(--f-mono)">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</span> vs my DCF value</div>`
+        + `<div class="bar" style="width:128px;margin-top:26px"><i style="left:${x(dcf)}px"></i><em style="left:${x(dcf)}px">DCF 282</em><b style="left:${x(q.price)}px"></b></div></div>`; },
     movers: () => `<div class="k">Today's movers</div>` + ORDER.slice().sort((a, b) => Math.abs(bySym[b].pct) - Math.abs(bySym[a].pct)).slice(0, 4)
       .map((c, i) => { const q = bySym[c], up = q.pct >= 0; return `<div class="mv" style="font-size:${[27, 21, 17, 13][i]}px;margin-top:${i ? 1 : 5}px;${MINE.has(c) ? 'color:var(--accent)' : ''}">${c}<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(q.pct).toFixed(2)}%</span></div>`; }).join(''),
     pulse: () => { const all = ORDER.slice().sort((a, b) => bySym[b].pct - bySym[a].pct), ups = all.filter((c) => bySym[c].pct >= 0).length, rows = [6, 5, 3, 2]; let i = 0;
@@ -974,11 +985,12 @@ html, body { overflow-x: clip; }
   card.addEventListener('pointerleave', () => { cam.hover = false; schedule(); });
 
   /* ── Grab: tug the band either way; let go and it coasts ── */
+  let downTouch = false;
   const onBand = (el) => el && el.closest && el.closest('.it, .grip');
   let downX = 0, downY = 0, lastX = 0, lastY = 0, lastT = 0, moved = 0, downEl = null, samples = [];
   card.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !onBand(e.target)) return;
-    downEl = itemOf(e.target); downX = lastX = e.clientX; downY = lastY = e.clientY; lastT = performance.now(); moved = 0; samples = [];
+    downEl = itemOf(e.target); downTouch = e.pointerType === 'touch'; downX = lastX = e.clientX; downY = lastY = e.clientY; lastT = performance.now(); moved = 0; samples = [];
     dragging = true; schedule();
   });
   addEventListener('pointermove', (e) => {
@@ -995,7 +1007,8 @@ html, body { overflow-x: clip; }
   });
   addEventListener('pointerup', () => {
     if (!dragging) return; dragging = false; grip.classList.remove('drag');
-    if (moved <= 5 && downEl) { openPop(downEl.el.dataset.s, downEl.el); }
+    if (moved <= 5 && downEl) { if (downTouch && !downEl.held) surface(downEl); else openPop(downEl.el.dataset.s, downEl.el); }
+    else if (moved <= 5 && downTouch) items.forEach(sink);
     else if (samples.length) {
       const span = Math.max(16, performance.now() - samples[0][0]), dist = samples.reduce((a, p) => a + p[1], 0);
       vel = Math.max(-1400, Math.min(1400, dist / span * 1000));  // the throw; it eases back to the current's speed
@@ -1049,7 +1062,7 @@ html, body { overflow-x: clip; }
   { const n = (k) => params.get(k) && +params.get(k);
     if (n('ang')) VS.e.ang = n('ang'); if (n('c0')) VS.e.c0 = n('c0'); if (n('lane')) VS.e.lane = n('lane');
     if (n('fmin')) VS.e.fs2[0] = n('fmin'); if (n('fmax')) VS.e.fs2[1] = n('fmax'); if (n('D')) VS.e.ring.D = n('D'); if (n('k')) VS.e.ring.k = n('k');
-    if (n('gap')) document.querySelector('.intro').style.marginBottom = n('gap') - 12 + 'px';
+    if (n('gap')) root.style.setProperty('--hero-gap', n('gap') - 12 + 'px');
     if (params.get('read')) root.dataset.read = params.get('read');
     if (FILL[params.get('fill')]) { root.dataset.read = '1'; root.dataset.fill = params.get('fill'); }
     if (n('r2')) VS.e.ring2 = { c0: n('r2c') || 44, w: n('r2w') || 28, fs: 13, D: n('r2D') || 46, k: 0.55, g: 5, K: 24 }; }
