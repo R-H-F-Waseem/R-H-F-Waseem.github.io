@@ -268,7 +268,13 @@ html, body { overflow-x: clip; }
    height the hoop needs, and the name moves up out of the card into that space, as a masthead beside the hoop. */
 @media (min-width: 901px) {
   :root[data-ring] .desk { padding-top: 14px; }
-  :root[data-ring] .intro-text h1 { position: absolute; left: var(--tx); bottom: calc(100% + 12px); margin: 0; font-size: 3.9rem; white-space: nowrap; }
+  /* Where the name goes (?name=): above the card (default), inside it, or sitting on its top edge. */
+  :root[data-ring]:not([data-name]) .intro-text h1 { position: absolute; left: var(--tx); bottom: calc(100% + 12px); margin: 0; font-size: 3.9rem; white-space: nowrap; }
+  :root[data-ring][data-name="inside"] .intro-text .eyebrow { position: absolute; left: var(--tx); bottom: calc(100% + 10px); margin: 0; white-space: nowrap; }
+  :root[data-ring][data-name="inside"] .intro-text h1 { margin-top: 0; }
+  :root[data-ring][data-name="edge"] .intro-text { padding-top: 46px; }
+  :root[data-ring][data-name="edge"] .intro-text h1 { position: absolute; left: calc(var(--tx) - 14px); bottom: calc(100% - 0.56em); margin: 0; padding: 0 14px; font-size: 3.9rem; white-space: nowrap;
+    background: linear-gradient(180deg, var(--bg) 0 calc(0.44em + 0.5px), var(--panel) calc(0.44em + 0.5px)); }
   :root[data-ring] .intro-text .btn { padding: 9px 14px; margin-right: 4px; }
 }
 :root[data-ring] .sf.sf.sf.slat { opacity: var(--lit); background:
@@ -287,6 +293,7 @@ html, body { overflow-x: clip; }
   <span>Direction <span class="seg-ctl" id="segV"><button data-v="" aria-pressed="true">First version</button><button data-v="a">A · Desk glass</button><button data-v="b">B · Marquee</button><button data-v="c">C · Pure light</button><button data-v="d">D · Arc of light</button><button data-v="e">E · Hoop</button></span></span>
   <span>Density <span class="seg-ctl" id="segDensity"><button data-v="3,40,16">3 lanes</button><button data-v="4,32,14" aria-pressed="true">4 lanes</button></span></span>
   <span>Depth <span class="seg-ctl" id="segDepth"><button data-v="18">Shallow</button><button data-v="22" aria-pressed="true">Medium</button><button data-v="36">Deep</button></span></span>
+  <span>Name (hoop only) <span class="seg-ctl" id="segName"><button data-v="" aria-pressed="true">Above</button><button data-v="inside">Inside</button><button data-v="edge">On the edge</button></span></span>
   <span>Theme <span class="seg-ctl" id="segTheme"><button data-v="dark" aria-pressed="true">Dark</button><button data-v="light">Light</button></span></span>
   <span>Motion <span class="seg-ctl" id="segMotion"><button data-v="on" aria-pressed="true">On</button><button data-v="off">Reduced</button></span></span>
   <span class="mock-note">Hover a name and it surfaces and holds while the current runs past. Grab the band anywhere and tug it; let go and it coasts. Click a surfaced name to open it. Moving the pointer over the card shifts your viewpoint. Keyboard: Tab to the band, ← → move, ↑ ↓ lane, Enter opens. Prices are a sample from today's feed.</span>
@@ -856,10 +863,11 @@ html, body { overflow-x: clip; }
   seg('#segDensity', (v) => { const [nl, lane, fs] = v.split(',').map(Number); NL_DESK = nl; LANE = lane; root.style.setProperty('--its', fs + 'px'); build(); });
   const applyV = () => { const ph = phone(); NL_DESK = V.nl; B = V.B; LANE = ph && V.phLane ? V.phLane : V.lane; root.style.setProperty('--its', (ph && V.phFs ? V.phFs : V.fs) + 'px'); };
   seg('#segV', (v) => { V = VS[v]; if (v) root.dataset.v = V.css || v; else delete root.dataset.v; if (V.ring) root.dataset.ring = '1'; else delete root.dataset.ring; applyV(); build(); });
+  seg('#segName', (v) => { if (v) root.dataset.name = v; else delete root.dataset.name; build(); });
   seg('#segTheme', (v) => { root.dataset.theme = v; });
   seg('#segMotion', (v) => { root.dataset.motion = v; cruise(); });
   const params = new URLSearchParams(location.search);
-  [['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
+  [['name', '#segName'], ['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
     const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
   build(); cruise(); aimCamera(0);
   window.__mock = { stop: () => { target = 0; vel = 0; }, set: (t) => { travel = t; paint(); },

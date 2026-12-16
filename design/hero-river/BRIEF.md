@@ -192,6 +192,20 @@ with a solid presence, with a mocked-up layout change. `stills-direction-e-page.
 - Names are now placed at their true positions as each row fills, so the same symbol no longer
   ends up stacked above itself.
 
+## Ninth pass: page mockups for the name
+
+The owner liked the hoop's new position but was unsure about the name above the card, and asked
+for page mockups showing the edits. `page-0-live.png` is the live page today; `page-1.png` to
+`page-3.png` put the mocked hero between the live page's real header and thesis board (1440 px).
+The mockup takes `?name=inside` or `?name=edge`; with neither the name is above.
+
+| | Name | Card height | Thesis board starts |
+|---|---|---|---|
+| Live | inside | 223 px | 370 px |
+| 1 | above the card, as a masthead | 197 px | 471 px |
+| 2 | inside the card; the eyebrow sits above it | 224 px | 498 px |
+| 3 | on the card's top edge, breaking the border | 227 px | 501 px |
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.
