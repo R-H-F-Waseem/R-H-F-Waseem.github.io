@@ -346,6 +346,11 @@ h1 {
     linear-gradient(var(--hp-haze), var(--hp-haze)); }
 :root[data-theme="light"] .hoop-it, :root[data-theme="light"] .hoop-it.mine { text-shadow: none; }
 .hoop-front .hoop-it.live { pointer-events: auto; }
+/* Knocked out of the ring: brighter while it floats, and smeared like a tape running backwards on the way home. */
+.hoop-it.out { pointer-events: none; text-shadow: -1px 0 rgba(255,120,90,.55), 1px 0 rgba(120,220,255,.65), 0 0 16px rgba(200,230,250,.9); }
+.hoop-it.out.rewind { text-shadow: -3px 0 rgba(255,90,80,.7), 3px 0 rgba(90,220,255,.8), 0 0 10px rgba(200,230,250,.5); }
+:root[data-theme="light"] .hoop-it.out { text-shadow: none; }
+:root[data-theme="light"] .hoop-it.out.rewind { text-shadow: -3px 0 rgba(220,60,50,.55), 3px 0 rgba(30,140,200,.6); }
 .hi-s { font-family: var(--f-cond); font-weight: 700; font-size: var(--fs, 16px); letter-spacing: 0.06em; line-height: 1.05; }
 .hi-s i { font-style: normal; font-size: 9px; margin-left: 4px; vertical-align: 2px; }
 .hoop-it.mine .hi-s::after { content: '◆'; font-size: 8px; margin-left: 4px; vertical-align: 2px; }

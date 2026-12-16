@@ -1637,14 +1637,16 @@
         const a = leanAt(along(it.o, s - half).pos), c = leanAt(along(it.o, s + half).pos);
         const ch = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], T = mul(ch, 1 / Math.hypot(ch[0], ch[1], ch[2]));
         const N0 = lean(along(it.o, s).N), N = norm(add(N0, mul(T, -dot(N0, T)))), lift = it.lift, facing = N[2];
-        const pos = add(mul(add(a, c), 0.5), mul(N, 2 + LIFT * lift));
-        el.style.transform = m3(pos, T, N, it.wd, it.ht, 1 + 0.06 * lift);   // lifted: a touch nearer and larger, still lying in the ring
-        el.style.opacity = facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.4 * -facing).toFixed(3);
-        const inFront = pos[2] >= 0;
+        const out = it.out, pos = add(mul(add(a, c), 0.5), mul(N, 2 + LIFT * lift + (out ? out.z : 0)));
+        let Tt = T;
+        if (out) { const B = cross(N, T), cs = Math.cos(out.rot), sn = Math.sin(out.rot); Tt = add(mul(T, cs), mul(B, sn)); }   // knocked out: it tumbles as it floats
+        el.style.transform = m3(pos, Tt, N, it.wd, it.ht, 1 + 0.06 * lift + (out ? out.z / 420 : 0));   // lifted: a touch nearer and larger, still lying in the ring
+        el.style.opacity = out ? '1' : facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.4 * -facing).toFixed(3);
+        const inFront = out ? true : pos[2] >= 0;
         if (inFront !== it.front) { (inFront ? sF : sB).appendChild(el); it.front = inFront; }
-        const live = facing > 0.55;
+        const live = !out && facing > 0.55;
         if (live !== it.live) { it.live = live; el.classList.toggle('live', live); }
-        const z = lift > 0.01 ? '2' : '';
+        const z = out ? '3' : lift > 0.01 ? '2' : '';
         if (z !== it.z) { it.z = z; el.style.zIndex = z; }
         it.facing = facing; it.sx = pos[0];
       });
@@ -1733,7 +1735,7 @@
     function surface(it) {
       if (!it || it.held) return;
       items.forEach((o) => { if (o.held) sink(o); });
-      it.held = true; it.heldAt = performance.now(); it.kick = null; it.free = false; it.liftTo = 1; it.el.classList.add('up'); readHold(it.sym); schedule();
+      it.held = true; it.heldAt = performance.now(); it.kick = null; it.free = false; it.ghost = 0; it.liftTo = 1; it.el.classList.add('up'); readHold(it.sym); schedule();
     }
     function sink(it) {
       if (!it || !it.held) return;
@@ -1778,7 +1780,7 @@
       const jolt = spun - was;
       if (still.matches || Math.abs(jolt) < 2.5) return;
       items.forEach((it) => {
-        if (it.held || it === carried) return;
+        if (it.held || it === carried || it.out) return;
         it.vs = Math.max(-760, Math.min(760, it.vs - jolt * 0.65 * it.mass));
         it.vv = Math.max(-420, Math.min(420, it.vv + jolt * 0.42 * it.skew));
       });
@@ -1790,16 +1792,50 @@
     // Two names meeting: a bigger name is heavier, and one thrown by hand carries through like a shot. Some speed is lost.
     const heft = (it) => it.wd * it.ht / 1500 * (it.free ? 2.6 : 1);
     const knock = (a, b, u, w) => { const ma = heft(a), mb = heft(b), p = ma * u + mb * w, e = 0.7 * (u - w); return [(p - mb * e) / (ma + mb), (p + ma * e) / (ma + mb)]; };
-    const loose = (it) => !it.held && it !== carried && (it.free || Math.abs(it.vs) > 1.5 || Math.abs(it.vv) > 1.5 || Math.abs(wrap(it.s - it.hs)) > 0.4 || Math.abs(it.o - it.ho) > 0.4);
+    // Hit hard enough, a name on the near side is knocked clean out of the ring. It floats off toward the reader,
+    // tumbling, while its place stays open; then the tape runs backwards and it returns the way it came.
+    const BREAK = 700, AWAY = 1.9, BACK = 0.55;
+    function burst(it) {
+      if (it.out || it.free || it.held || it === carried || still.matches || !(it.facing > 0.3) || items.filter((x) => x.out).length >= 4) return;
+      const speed = Math.hypot(it.vs, it.vv);
+      it.out = { t: 0, z: 0, vz: Math.min(330, speed * 0.3), rot: 0, w: (it.skew < 0 ? -1 : 1) * (2 + speed / 400), back: false, n: 0, tape: [] };
+      // Most of the blow carries it off the band across its nearer edge, and a little on round the ring.
+      const side = it.vv !== 0 && Math.abs(it.vv) > 120 ? Math.sign(it.vv) : it.o > G.c0 + G.W / 2 ? 1 : -1;
+      it.vs *= 0.3; it.vv = side * Math.min(560, 240 + speed * 0.22);
+      it.el.classList.add('out');
+      va += (it.skew < 0 ? -1 : 1) * 0.5;               // the ring feels it go
+    }
+    function float(it, dt) {
+      const o = it.out;
+      if (!o.back) {
+        const k = Math.max(0, 1 - 1.6 * dt);
+        it.vs *= k; it.vv *= k; o.vz *= Math.max(0, 1 - 2.2 * dt); o.w *= Math.max(0, 1 - 0.9 * dt);
+        it.s += it.vs * dt; it.o += it.vv * dt; o.z += o.vz * dt; o.rot += o.w * dt; o.t += dt;
+        o.tape.push([wrap(it.s - it.hs), it.o - it.ho, o.z, o.rot]);
+        if (o.t > AWAY) { o.back = true; o.n = o.tape.length - 1; it.el.classList.add('rewind'); }
+        return;
+      }
+      o.n -= Math.max(1, o.tape.length * dt / BACK);
+      const q = o.tape[Math.max(0, Math.floor(o.n))];
+      it.s = it.hs + q[0]; it.o = it.ho + q[1]; o.z = q[2]; o.rot = q[3];
+      if (o.n <= 0) { it.out = null; it.vs = it.vv = 0; it.el.classList.remove('out', 'rewind'); }   // back on the ring; its spring takes it the last of the way
+    }
+    const loose = (it) => !it.held && it !== carried && (it.out || it.free || Math.abs(it.vs) > 1.5 || Math.abs(it.vv) > 1.5 || Math.abs(wrap(it.s - it.hs)) > 0.4 || Math.abs(it.o - it.ho) > 0.4);
     function jostle(dt) {
       const live = items.filter(loose);
       if (!live.length) return;
       const lo = G.c0 + 5, hi = G.c0 + G.W - 5;
       live.forEach((it) => {
+        if (it.out) { float(it, dt); return; }
         const speed = Math.hypot(it.vs, it.vv);
         if (it.free) {
-          const k = Math.max(0, 1 - 1.5 * dt); it.vs *= k; it.vv *= k;
-          if (speed < 70) { it.free = false; seat(it); }
+          // Launched from a pull: it springs back to where it was picked up first, touching nothing and losing no
+          // speed, and only from there does it fly as a thrown name.
+          if (it.ghost > 0) it.ghost -= speed * dt;
+          else {
+            const k = Math.max(0, 1 - 1.5 * dt); it.vs *= k; it.vv *= k;
+            if (speed < 70) { it.free = false; seat(it); }
+          }
         } else {
           const ds = wrap(it.s - it.hs);
           it.vs += (-18 * ds - 4.2 * it.vs) * dt; it.vv += (-18 * (it.o - it.ho) - 4.2 * it.vv) * dt;
@@ -1811,16 +1847,17 @@
         if (!loose(it)) { it.s = it.hs; it.o = it.ho; it.vs = it.vv = 0; }
       });
       live.forEach((a) => {
+        if (a.ghost > 0 || a.out) return;
         items.forEach((b) => {
-          if (b === a || b.held || b === carried) return;
+          if (b === a || b.held || b === carried || b.ghost > 0 || b.out) return;
           const dx = wrap(b.s - a.s), dy = b.o - a.o, px = (a.wd + b.wd) / 2 - 3 - Math.abs(dx), py = (a.ht + b.ht) / 2 - 3 - Math.abs(dy);
           if (px <= 0 || py <= 0) return;
           if (px < py) {                                 // they meet end to end: part them and swap speed along the ring
             const sg = dx >= 0 ? 1 : -1; a.s -= sg * px / 2; b.s += sg * px / 2;
-            if ((a.vs - b.vs) * sg > 0) [a.vs, b.vs] = knock(a, b, a.vs, b.vs);
+            if ((a.vs - b.vs) * sg > 0) { [a.vs, b.vs] = knock(a, b, a.vs, b.vs); if (Math.abs(b.vs) > BREAK) burst(b); else if (Math.abs(a.vs) > BREAK) burst(a); }
           } else {                                       // one above the other: the same, across the ring
             const sg = dy >= 0 ? 1 : -1; a.o -= sg * py / 2; b.o += sg * py / 2;
-            if ((a.vv - b.vv) * sg > 0) [a.vv, b.vv] = knock(a, b, a.vv, b.vv);
+            if ((a.vv - b.vv) * sg > 0) { [a.vv, b.vv] = knock(a, b, a.vv, b.vv); if (Math.abs(b.vv) > BREAK) burst(b); else if (Math.abs(a.vv) > BREAK) burst(a); }
           }
         });
       });
@@ -1878,7 +1915,12 @@
         it.kick = carry.length ? [lim(carry.reduce((a, p) => a + p[1], 0) / span, 1500), lim(carry.reduce((a, p) => a + p[2], 0) / span, 900)] : null;
         // Let go while still moving and it is thrown with the hand. Let go while holding it back and it is launched
         // the other way, like a catapult.
-        if (!it.kick || Math.hypot(it.kick[0], it.kick[1]) < 90) it.kick = Math.hypot(pull[0], pull[1]) > 14 ? [lim(pull[0] * 9, 1500), lim(-pull[1] * 9, 900)] : null;
+        it.ghost = 0;
+        if (!it.kick || Math.hypot(it.kick[0], it.kick[1]) < 90) {
+          const far = Math.hypot(pull[0], pull[1]);
+          it.kick = far > 14 ? [lim(pull[0] * 9, 1500), lim(-pull[1] * 9, 900)] : null;
+          if (it.kick && !still.matches) it.ghost = far;   // the way back to where it was picked up is clear
+        }
         sink(it);
       } else if (turning && samples.length) {
         const span = Math.max(16, performance.now() - samples[0][0]);
