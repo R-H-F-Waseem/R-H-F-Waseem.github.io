@@ -217,6 +217,13 @@ are try-out overrides for the hoop's angle and position).
 - The hoop's lower tip hangs about 55 px below the card, over the thesis board's heading, and
   the screen edge trims its left side.
 
+**Larger, with a 60 px gap** (`try-corner-big.png`,
+`?v=e&name=edge&ang=35&c0=100&lane=40&fmin=15&fmax=31&D=125&gap=60`): band 130 px wide (was 96),
+names 15 to 31 px, 60 px between the hero row and the thesis board. The hero card steps in about
+40 px from the left, worked out from the hoop, so the screen edge no longer cuts it. With c0 at
+100 the hoop's lower tip clears the thesis board; at 118 it touched the heading. Thesis board
+starts at 503 px (live: 370).
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

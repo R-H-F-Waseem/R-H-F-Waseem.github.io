@@ -520,7 +520,7 @@ html, body { overflow-x: clip; }
 
   let faces = [];
   function build() {
-    PAD = V.pad || 8; card.style.marginTop = '';
+    PAD = V.pad || 8; card.style.marginTop = ''; card.style.marginLeft = '';
     G = geometry(); layoutText(); G = geometry();
     G.Smax = Math.max(...[0, 0.5, 1].map((k) => loopAt(G.c0 + k * (PAD * 2 + G.nl * LANE)).S));
     const { w, h, d, n, ang, W, ns } = G, b = G.B, sw = W / ns;
@@ -574,7 +574,9 @@ html, body { overflow-x: clip; }
         let right = 0; for (let i = 0; i <= 40; i++) right = Math.max(right, ringAt(G.c0 + W, i / 40 * Math.PI)[0] - M);
         besideX = Math.round(right + 30); text.style.paddingLeft = besideX + 'px'; root.style.setProperty('--tx', besideX + 'px');
         let topY = 0; for (let i = 0; i <= 80; i++) topY = Math.min(topY, ringAt(G.c0, i / 80 * 2 * Math.PI)[1] - M, ringAt(G.c0 + W, i / 80 * 2 * Math.PI)[1] - M);
-        card.style.marginTop = Math.ceil(-topY + 6) + 'px';      // the card hangs this far down so the hoop's far side clears the nav
+        card.style.marginTop = Math.ceil(-topY + 6) + 'px';
+        let leftX = 0; for (let i = 0; i <= 80; i++) leftX = Math.min(leftX, ringAt(G.c0, i / 80 * 2 * Math.PI)[0] - M, ringAt(G.c0 + W, i / 80 * 2 * Math.PI)[0] - M);
+        if (-leftX > 22) card.style.marginLeft = Math.ceil(-leftX - 22) + 'px';   // and steps in from the left just enough that the screen edge does not cut the hoop      // the card hangs this far down so the hoop's far side clears the nav
       }
       if (!G.ph && V.axis === 'below') {                // the text starts under the lowest point of the hoop's near side
         let low = 0; for (let i = 0; i <= 40; i++) low = Math.max(low, ringAt(G.c0 + W, i / 40 * Math.PI)[1] - M);
@@ -874,7 +876,11 @@ html, body { overflow-x: clip; }
   seg('#segMotion', (v) => { root.dataset.motion = v; cruise(); });
   const params = new URLSearchParams(location.search);
   // Try-outs for the hoop: ?ang= its angle, ?c0= how far in from the top-left corner its outer edge sits.
-  if (params.get('ang')) VS.e.ang = +params.get('ang'); if (params.get('c0')) VS.e.c0 = +params.get('c0');
+  // Also ?lane= row height (band width is 3 rows + 10), ?fmin= ?fmax= name sizes, ?D= depth, ?k= lean, ?gap= space under the hero row.
+  { const n = (k) => params.get(k) && +params.get(k);
+    if (n('ang')) VS.e.ang = n('ang'); if (n('c0')) VS.e.c0 = n('c0'); if (n('lane')) VS.e.lane = n('lane');
+    if (n('fmin')) VS.e.fs2[0] = n('fmin'); if (n('fmax')) VS.e.fs2[1] = n('fmax'); if (n('D')) VS.e.ring.D = n('D'); if (n('k')) VS.e.ring.k = n('k');
+    if (n('gap')) document.querySelector('.intro').style.marginBottom = n('gap') - 12 + 'px'; }
   [['name', '#segName'], ['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
     const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
   build(); cruise(); aimCamera(0);
