@@ -382,16 +382,17 @@ h1 {
 .hr-t { font-family: var(--f-cond); font-weight: 700; font-size: 20px; line-height: 1.12; color: var(--text); margin-top: 4px; max-width: 170px; }
 .hr-go { pointer-events: auto; margin-top: 6px; padding: 0; border: 0; background: none; cursor: pointer; font-family: var(--f-cond); font-weight: 600; font-size: 12.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
 .hr-go:hover { text-decoration: underline; }
-.hr-bar { position: relative; width: 112px; height: 4px; border-radius: 2px; background: var(--line-strong); margin-top: 11px; }
+.hr-bar { position: relative; width: var(--hr-w, 112px); height: 4px; border-radius: 2px; background: var(--line-strong); margin-top: 11px; }
 .hr-bar u { position: absolute; left: 0; top: 0; height: 4px; border-radius: 2px; background: var(--up); }
 .hr-bar b { position: absolute; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--text); border: 2px solid var(--panel); box-sizing: content-box; }
 .hr-bar i { position: absolute; top: -4px; width: 2px; height: 12px; background: var(--accent); }
 .hr-bar em { position: absolute; top: -19px; font-style: normal; font-size: 10px; color: var(--accent); transform: translateX(-50%); white-space: nowrap; }
 .hr-gauge .hr-bar { margin-top: 24px; } .hr-gauge .hr-bar u { display: none; }
-.hr-ends { display: flex; justify-content: space-between; width: 112px; margin-top: 6px; font-size: 9px; }
-.hr-line { display: block; width: 104px; height: 30px; margin-top: 7px; overflow: visible; }
+.hr-ends { display: flex; justify-content: space-between; width: var(--hr-w, 112px); margin-top: 6px; font-size: 9px; }
+.hr-line { display: block; width: var(--hr-w, 104px); height: 30px; margin-top: 7px; overflow: visible; }
 .hr-line line { stroke: var(--line-strong); stroke-dasharray: 2 3; }
-.hr-line polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.hr-line polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hr-line line { vector-effect: non-scaling-stroke; }
 .hoop-read .up { color: var(--up); } .hoop-read .down { color: var(--down); }
 /* Across the top of a narrower card, the readout is a strip above the text: headline left, detail right. */
 .intro:not(.hoop-corner) .hoop-read { position: static; display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; min-height: 98px;

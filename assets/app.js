@@ -1469,7 +1469,16 @@
         card.style.marginLeft = -minX > 22 ? Math.ceil(-minX - 22) + 'px' : '';
         text.style.paddingLeft = Math.round(maxX + 30) + 'px';
         intro.style.setProperty('--hoop-x', Math.round(maxX + 30) + 'px');
-      } else text.style.paddingTop = Math.ceil(maxY + 14) + 'px';
+        // The readout fills the corner the hoop leaves. Find the hoop's outer edge on the card, then the largest
+        // size at which the readout's lines (which shorten downwards) still stop short of it, and how long the
+        // bar and the day line can run at their own height.
+        const edge = Array.from({ length: 41 }, (_, i) => { const q = at(G.c0, i / 40 * Math.PI); return [q[0] - M, q[1] - M]; });
+        const free = (y) => { let x = maxX; for (let i = 0; i < 40; i++) { const a = edge[i], b = edge[i + 1]; if ((a[1] - y) * (b[1] - y) <= 0 && a[1] !== b[1]) x = Math.min(x, a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])); } return x - 18; };
+        const lines = [[176, 50], [152, 70], [112, 92], [112, 108]];   // right end and bottom of each line at normal size
+        let k = 0.9; while (k < 1.7 && lines.every(([x, y]) => 20 + (k + 0.05) * x <= free(15 + (k + 0.05) * y))) k += 0.05;
+        read.style.zoom = k.toFixed(2);
+        read.style.setProperty('--hr-w', Math.round(Math.max(96, Math.min(230, (free(15 + k * 108) - 20) / k))) + 'px');
+      } else { text.style.paddingTop = Math.ceil(maxY + 14) + 'px'; read.style.zoom = ''; read.style.removeProperty('--hr-w'); }
     }
     function unfit() {
       card.style.marginTop = card.style.marginLeft = text.style.paddingLeft = text.style.paddingTop = '';
@@ -1879,12 +1888,12 @@
     // A name's day: the line comes from the relay's one-day chart, shared with the quote sheet's cache.
     function line(sym) {
       const hit = chartCache.get(sym + '|1d'), d = hit && hit.data;
-      if (!d || !d.points || d.points.length < 2) return '<svg class="hr-line" viewBox="0 0 104 30"></svg>';
+      if (!d || !d.points || d.points.length < 2) return '<svg class="hr-line" viewBox="0 0 104 30" preserveAspectRatio="none"></svg>';
       const ys = d.points.map((p) => p[1]), base = d.prevClose || d.base || ys[0], lo = Math.min(base, ...ys), hi = Math.max(base, ...ys), Y = (v) => (30 - (v - lo) / (hi - lo || 1) * 30).toFixed(1);
       // During the session the line fills the day from left to right; afterwards it spans the whole width.
       const span = d.session && d.session.end > d.session.start ? [d.session.start, d.session.end] : [d.points[0][0], d.points[d.points.length - 1][0]];
       const X = (t) => (Math.max(0, Math.min(1, (t - span[0]) / (span[1] - span[0] || 1))) * 104).toFixed(1);
-      return `<svg class="hr-line ${ys[ys.length - 1] >= base ? 'up' : 'down'}" viewBox="0 0 104 30"><line x1="0" x2="104" y1="${Y(base)}" y2="${Y(base)}"/><polyline points="${d.points.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ')}"/></svg>`;
+      return `<svg class="hr-line ${ys[ys.length - 1] >= base ? 'up' : 'down'}" viewBox="0 0 104 30" preserveAspectRatio="none"><line x1="0" x2="104" y1="${Y(base)}" y2="${Y(base)}"/><polyline points="${d.points.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ')}"/></svg>`;
     }
     function chartHTML(sym) {
       const q = quoteFor(sym);
