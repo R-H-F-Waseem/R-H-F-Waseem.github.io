@@ -1492,10 +1492,12 @@
       sB.innerHTML = ''; sF.innerHTML = ''; items = []; panels = []; ta = tb = va = vb = 0; tilted = false; unfit();
       const qs = quotes().filter((q) => Number(q.price) > 0);
       const on = trial && qs.length >= 6;
-      card.classList.toggle('has-hoop', on); grip.hidden = !on;
-      if (!on) { G = null; return; }
+      card.classList.toggle('has-hoop', on); grip.hidden = !on; read.hidden = !on;
+      if (!on) { G = null; clearTimeout(rTimer); return; }
       const S = shape();
       intro.classList.toggle('hoop-corner', S.kind === 'corner');
+      // In the corner layout the readout sits in the card's top-left corner; otherwise it is a strip above the text.
+      if (S.kind === 'corner') { if (read.parentNode !== card) card.insertBefore(read, text); } else if (read.parentNode !== text) text.insertBefore(read, text.firstChild);
       // The card's size depends on where the text goes, which depends on the hoop: settle it in a few passes.
       for (let i = 0; i < 4; i++) { geometry(S); fit(); if (card.clientWidth === G.w && Math.abs(card.clientHeight - G.h) < 2) break; }
       geometry(S);
@@ -1566,6 +1568,7 @@
       Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: 2 * G.a + 'px', height: G.W + G.S.k * G.S.D * 0.5 + 'px', transform: `rotate(${-S.ang}deg)` });
       builtAt = Date.now();
       aim(0); paint(); cruise();
+      rHold = false; rStep = 0; cycle();
     }
 
     // The ring's tilt, about its own length (ta) and about the line across it (tb), turns every point round the
@@ -1686,11 +1689,12 @@
     function surface(it) {
       if (!it || it.held) return;
       items.forEach((o) => { if (o.held) sink(o); });
-      it.held = true; it.heldAt = performance.now(); it.kick = null; it.free = false; it.liftTo = 1; it.el.classList.add('up'); schedule();
+      it.held = true; it.heldAt = performance.now(); it.kick = null; it.free = false; it.liftTo = 1; it.el.classList.add('up'); readHold(it.sym); schedule();
     }
     function sink(it) {
       if (!it || !it.held) return;
       it.held = false; it.liftTo = 0; it.el.classList.remove('up');
+      if (!items.some((o) => o.held)) readFree();
       if (it.kick && !still.matches) { it.vs = it.kick[0]; it.vv = it.kick[1]; it.free = true; }   // thrown: it finds a place when it lands
       else seat(it);                                                                             // set down: it takes a place here
       it.kick = null;
@@ -1780,11 +1784,12 @@
 
     // Grab. Press and drag the ring to turn it; let go and it coasts. Press and drag a name the pointer has
     // rested on to pick it up and carry it; let go and it is thrown with the speed of the hand.
-    let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [], turning = false, carried = null, carry = [];
+    let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [], turning = false, carried = null, carry = [], pull = [0, 0];
+    const sling = document.createElement('div'); sling.className = 'hoop-sling'; sling.hidden = true; card.appendChild(sling);
     card.addEventListener('pointerdown', (e) => {
       if (!G || e.button !== 0 || !e.target.closest('.hoop-it, .hoop-grip')) return;
       downEl = itemOf(e.target); downTouch = e.pointerType === 'touch';
-      downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = []; carry = [];
+      downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = []; carry = []; pull = [0, 0];
       carried = downEl && downEl.held && performance.now() - downEl.heldAt > 220 && !still.matches ? downEl : null;
       dragging = true; turning = false; schedule();
     });
@@ -1797,6 +1802,12 @@
           grip.classList.add('drag'); clearTimeout(sinkT);
           carried.s -= du; carried.o = Math.max(G.c0 + 5 + carried.ht / 2, Math.min(G.c0 + G.W - 5 - carried.ht / 2, carried.o + dn));
           carry.push([t, -du, dn]); carry = carry.filter((p) => t - p[0] < 90);
+          // The pull so far, drawn as a line back to where the name was picked up: hold it there and let go, and
+          // the name is launched back along that line, harder for a longer pull.
+          pull[0] += du; pull[1] += dn;
+          const b = card.getBoundingClientRect(), len = Math.hypot(e.clientX - downX, e.clientY - downY);
+          Object.assign(sling.style, { left: downX - b.left + 'px', top: downY - b.top + 'px', width: len + 'px', transform: `rotate(${Math.atan2(e.clientY - downY, e.clientX - downX)}rad)` });
+          sling.hidden = len < 14;
         } else {
           if (!turning) { turning = true; grip.classList.add('drag'); items.forEach(sink); }
           travel -= du; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
@@ -1812,7 +1823,7 @@
     const release = (tap) => {
       if (!dragging) return;
       dragging = false; grip.classList.remove('drag');
-      const it = carried; carried = null;
+      const it = carried; carried = null; sling.hidden = true;
       if (movedPx <= 5 && tap) {
         // On a touch screen the first tap lights a name and the second opens it.
         if (downEl && downTouch && !downEl.held) surface(downEl);
@@ -1821,7 +1832,9 @@
       } else if (it) {
         const span = Math.max(16, performance.now() - (carry.length ? carry[0][0] : 0)) / 1000, lim = (v, m) => Math.max(-m, Math.min(m, v));
         it.kick = carry.length ? [lim(carry.reduce((a, p) => a + p[1], 0) / span, 1500), lim(carry.reduce((a, p) => a + p[2], 0) / span, 900)] : null;
-        if (it.kick && Math.hypot(it.kick[0], it.kick[1]) < 60) it.kick = null;
+        // Let go while still moving and it is thrown with the hand. Let go while holding it back and it is launched
+        // the other way, like a catapult.
+        if (!it.kick || Math.hypot(it.kick[0], it.kick[1]) < 90) it.kick = Math.hypot(pull[0], pull[1]) > 14 ? [lim(pull[0] * 9, 1500), lim(-pull[1] * 9, 900)] : null;
         sink(it);
       } else if (turning && samples.length) {
         const span = Math.max(16, performance.now() - samples[0][0]);
@@ -1832,6 +1845,90 @@
     };
     window.addEventListener('pointerup', () => release(true));
     window.addEventListener('pointercancel', () => release(false));
+
+    // ── The readout ──
+    // The space on the card that the hoop leaves free. It rests on the session clock, and every so often flickers
+    // over to something from the research and back. Point at a name on the hoop and it shows that name's day.
+    const read = $('#hoopRead');
+    const RES = projects.filter((p) => p.id !== 'syk-dcf' && p.keyStats && p.keyStats.length);
+    let rMode = '', rArg = null, rStep = 0, rRes = 0, rTimer = 0, rHold = false, rAsk = 0;
+    const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const bar = (fr, tick, label) => `<div class="hr-bar"><u style="width:${(fr * 100).toFixed(1)}%"></u>${tick == null ? '' : `<i style="left:${(tick * 100).toFixed(1)}%"></i><em style="left:${(tick * 100).toFixed(1)}%">${esc(label)}</em>`}<b style="left:${(fr * 100).toFixed(1)}%"></b></div>`;
+    function clockHTML() {
+      const o = {}; dayFmt.formatToParts(new Date()).forEach((p) => { o[p.type] = p.value; });
+      const mins = (Number(o.hour) % 24) * 60 + Number(o.minute), state = $('#session').dataset.state || 'closed', left = 960 - mins, wait = 570 - mins;
+      const note = state === 'open' ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : state === 'pre' ? `opens in ${Math.floor(wait / 60)}h ${wait % 60}m` : 'Regular session 9:30 to 4:00';
+      const fr = state === 'open' ? (mins - 570) / 390 : state === 'after' ? 1 : 0;
+      return `<div class="hr-a"><div class="hr-k"><span class="hr-dot ${state}">●</span> ${esc($('#sessionLabel').textContent)}</div>`
+        + `<div class="hr-big hr-time">${String(Number(o.hour) % 24).padStart(2, '0')}:${o.minute}<span>:${o.second}</span><small>ET</small></div></div>`
+        + `<div class="hr-b"><div class="hr-sub">${note}</div>${bar(fr)}<div class="hr-k hr-ends"><span>9:30</span><span>4:00</span></div></div>`;
+    }
+    function gaugeHTML() {
+      const q = quoteFor('SYK'), c = coverage.SYK;
+      if (!q || !c || !c.anchor) return clockHTML();
+      const px = shownPrice(q), gap = (px / c.anchor.price - 1) * 100, lo = c.anchor.price * 0.93, hi = c.anchor.price * 1.07, x = (v) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+      return `<div class="hr-a"><div class="hr-k mine">From my research</div><div><span class="hr-big mine">SYK</span><span class="hr-px">${esc(fmtNum(px, 2))}</span></div></div>`
+        + `<div class="hr-b"><div class="hr-sub"><span class="${gap >= 0 ? 'down' : 'up'}">${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)}%</span> vs ${esc(c.anchor.label)}</div>`
+        + `<div class="hr-gauge">${bar(x(px), x(c.anchor.price), 'DCF ' + Math.round(c.anchor.price))}</div><button type="button" class="hr-go" data-open="syk-dcf">Open →</button></div>`;
+    }
+    function resHTML(i) {
+      const p = RES[i % RES.length], k = p.keyStats[0];
+      return `<div class="hr-a"><div class="hr-k mine">From my research</div><div class="hr-t">${esc(p.short)}</div></div>`
+        + `<div class="hr-b"><div class="hr-sub"><b>${esc(k.num)}</b> ${esc(k.label)}</div><button type="button" class="hr-go" data-open="${esc(p.id)}">Open →</button></div>`;
+    }
+    // A name's day: the line comes from the relay's one-day chart, shared with the quote sheet's cache.
+    function line(sym) {
+      const hit = chartCache.get(sym + '|1d'), d = hit && hit.data;
+      if (!d || !d.points || d.points.length < 2) return '<svg class="hr-line" viewBox="0 0 104 30"></svg>';
+      const ys = d.points.map((p) => p[1]), base = d.prevClose || d.base || ys[0], lo = Math.min(base, ...ys), hi = Math.max(base, ...ys), Y = (v) => (30 - (v - lo) / (hi - lo || 1) * 30).toFixed(1);
+      // During the session the line fills the day from left to right; afterwards it spans the whole width.
+      const span = d.session && d.session.end > d.session.start ? [d.session.start, d.session.end] : [d.points[0][0], d.points[d.points.length - 1][0]];
+      const X = (t) => (Math.max(0, Math.min(1, (t - span[0]) / (span[1] - span[0] || 1))) * 104).toFixed(1);
+      return `<svg class="hr-line ${ys[ys.length - 1] >= base ? 'up' : 'down'}" viewBox="0 0 104 30"><line x1="0" x2="104" y1="${Y(base)}" y2="${Y(base)}"/><polyline points="${d.points.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ')}"/></svg>`;
+    }
+    function chartHTML(sym) {
+      const q = quoteFor(sym);
+      if (!q) return clockHTML();
+      const p = parts(q);
+      return `<div class="hr-a"><div><span class="hr-big${mine(sym) ? ' mine' : ''}">${esc(p.code)}</span><span class="hr-chg ${p.up ? 'up' : 'down'}">${p.up ? '▲' : '▼'} ${esc(p.chg.slice(1))}</span></div>`
+        + `<div class="hr-px2">${esc(p.val)}</div><div class="hr-sub">${esc(q.label)}${mine(sym) ? ' · mine' : ''}</div></div><div class="hr-b">${line(sym)}</div>`;
+    }
+    function askLine(sym) {
+      clearTimeout(rAsk);
+      const hit = chartCache.get(sym + '|1d');
+      if (!RELAY || (hit && Date.now() - hit.at < CHART_TTL['1d'])) return;
+      rAsk = setTimeout(() => {                         // only once the pointer has settled on the name
+        if (rMode !== 'chart' || rArg !== sym) return;
+        fetch(RELAY + '/chart?s=' + encodeURIComponent(sym) + '&r=1d', { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+          .then((d) => { if (!d || !Array.isArray(d.points) || !d.points.length) return; chartCache.set(sym + '|1d', { at: Date.now(), data: d }); if (rMode === 'chart' && rArg === sym) read.innerHTML = chartHTML(sym); })
+          .catch(() => {});
+      }, 250);
+    }
+    function show(mode, arg, quick) {
+      rMode = mode; rArg = arg;
+      const put = () => { read.innerHTML = rMode === 'clock' ? clockHTML() : rMode === 'gauge' ? gaugeHTML() : rMode === 'res' ? resHTML(rArg) : chartHTML(rArg); };
+      if (quick || still.matches) { read.classList.remove('flick'); put(); return; }
+      read.classList.remove('flick'); void read.offsetWidth; read.classList.add('flick'); setTimeout(put, 120);
+    }
+    // Clock for 7 seconds, something of mine for 5, and round again. With reduced motion it stays on the clock.
+    function cycle() {
+      clearTimeout(rTimer);
+      if (!G || rHold) return;
+      if (still.matches || document.hidden || !seen) { show('clock', null, true); rTimer = setTimeout(cycle, 4000); return; }
+      const m = ['clock', 'gauge', 'clock', 'res'][rStep++ % 4];
+      show(m, m === 'res' ? rRes++ : null);
+      rTimer = setTimeout(cycle, m === 'clock' ? 7000 : 5000);
+    }
+    function readHold(sym) { rHold = true; clearTimeout(rTimer); show('chart', sym, true); askLine(sym); }
+    function readFree() { if (!rHold) return; rHold = false; clearTimeout(rTimer); clearTimeout(rAsk); rTimer = setTimeout(() => { rStep = 0; cycle(); }, 2500); }
+    function readSync() {                               // prices moved: refresh what is showing, without a flicker
+      if (!G || read.hidden || read.classList.contains('flick')) return;
+      if (rMode === 'chart') read.innerHTML = chartHTML(rArg); else if (rMode === 'gauge') read.innerHTML = gaugeHTML();
+    }
+    setInterval(() => { if (G && rMode === 'clock' && !read.hidden && !document.hidden && seen && !read.classList.contains('flick')) read.innerHTML = clockHTML(); }, 1000);
+    read.addEventListener('animationend', () => read.classList.remove('flick'));
+    read.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openProject(b.dataset.open, 0, true); });
 
     // Keyboard: the ring is one stop in the tab order. Arrows turn it; Enter opens the name at the front.
     const lead = () => items.filter((it) => it.facing > 0.55).sort((a, b) => Math.abs(a.sx - M - G.w * 0.25) - Math.abs(b.sx - M - G.w * 0.25))[0];
@@ -1859,7 +1956,7 @@
     // Called whenever prices are drawn. A new set of names rebuilds the ring; otherwise only the text that changed is rewritten.
     function sync() {
       const k = quotes().filter((q) => Number(q.price) > 0).map((q) => q.symbol).join(',');
-      if (k !== key) { key = k; build(); } else items.forEach(fill);
+      if (k !== key) { key = k; build(); } else { items.forEach(fill); readSync(); }
     }
     return { sync };
   })();
