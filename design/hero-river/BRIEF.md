@@ -240,6 +240,18 @@ and the surfaced name on the band then shows only its symbol. The readout's line
 down to follow the hoop's edge. The intraday line in the mockup is a stand-in (a fixed random
 walk ending on the day change); the site would draw it from the relay's chart data.
 
+**Six ideas for the corner** (`fill-ideas.png`; the owner liked the readout and asked for a batch
+to go through). Add one of these to `?v=e&name=edge&ang=35&c0=128&gap=60`:
+
+| | Parameter | What it is | Data |
+|---|---|---|---|
+| 1 | `read=1` | Readout: the name you point at; SYK at rest | relay quotes and chart |
+| 2 | `fill=dcf` | SYK against the owner's DCF value, on a scale | relay quote; DCF value from the site (282.47) |
+| 3 | `fill=movers` | The four biggest moves, in falling sizes | relay quotes |
+| 4 | `fill=pulse` | All 16 names as a heat grid, best to worst; pointing at a name on the band outlines its cell | relay quotes |
+| 5 | `fill=session` | Session clock: time, time to close, progress through the day | clock only (the time shown is fixed in the mockup) |
+| 6 | `fill=latest` | Latest research: title, one line, a link | the site's own research list |
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

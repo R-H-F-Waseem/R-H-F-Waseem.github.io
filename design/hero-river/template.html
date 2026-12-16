@@ -273,6 +273,23 @@ html, body { overflow-x: clip; }
 #read .r-nm { font-family: var(--f-sans); font-size: 12px; color: var(--muted); margin-top: 1px; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #read svg { display: block; margin-top: 7px; overflow: visible; }
 #read .up { color: var(--up); } #read .down { color: var(--down); }
+/* Other things the corner could hold (?fill=dcf|movers|pulse|session|latest). Each is cut to the same wedge. */
+#read .k { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); }
+#read .k.a { color: var(--accent); }
+#read .big { font-family: var(--f-cond); font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: .03em; color: var(--text); }
+#read .mv { font-family: var(--f-cond); font-weight: 700; line-height: 1.12; letter-spacing: .04em; color: var(--text); white-space: nowrap; }
+#read .mv span { font-family: var(--f-mono); font-weight: 500; font-size: .58em; margin-left: .5em; }
+#read .row { display: flex; gap: 3px; margin-top: 3px; }
+#read .cell { width: 27px; height: 19px; border-radius: 2px; font-size: 8px; line-height: 19px; text-align: center; color: #fff; font-family: var(--f-cond); font-weight: 600; letter-spacing: .03em; }
+#read .cell.on { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+#read .bar { position: relative; height: 4px; border-radius: 2px; background: var(--line-strong); margin-top: 20px; }
+#read .bar i { position: absolute; top: -4px; width: 2px; height: 12px; background: var(--accent); }
+#read .bar b { position: absolute; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--text); border: 2px solid var(--panel); box-sizing: content-box; }
+#read .bar em { position: absolute; top: -19px; font-style: normal; font-size: 10px; color: var(--accent); transform: translateX(-50%); white-space: nowrap; }
+#read .bar u { position: absolute; left: 0; top: 0; height: 4px; border-radius: 2px; background: var(--up); text-decoration: none; }
+#read .t { font-family: var(--f-cond); font-weight: 700; font-size: 21px; line-height: 1.1; color: var(--text); margin-top: 4px; }
+#read .sub { font-family: var(--f-sans); font-size: 12px; color: var(--muted); margin-top: 2px; }
+#read .go { font-family: var(--f-cond); font-weight: 600; font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-top: 7px; }
 :root[data-read] .it.up .it-more, :root[data-read] .it.up .it-name { display: none; }
 :root[data-read] .it.up .it-s i { display: inline; }
 :root[data-ring] .it.lab .it-s::after { content: none; }
@@ -827,7 +844,7 @@ html, body { overflow-x: clip; }
   const itemOf = (el) => el && el.closest && items.find((it) => it.el === el.closest('.it'));
   // A stand-in intraday line for the mockup: a fixed random walk per name that ends on its day change.
   function setRead(c) {
-    const q = bySym[c]; if (!q || !root.dataset.read) return;
+    const q = bySym[c]; if (!q || !root.dataset.read || root.dataset.fill) return;
     let sd = [...c].reduce((t, ch) => t * 31 + ch.charCodeAt(0), 7) % 2147483647; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
     const n = 26, ys = [0]; for (let i = 1; i < n; i++) ys.push(ys[i - 1] + rnd() - 0.5);
     const end = q.pct / Math.max(0.4, Math.abs(q.pct)) * 1.6, fix = ys.map((y, i) => y + (end - ys[n - 1]) * i / (n - 1));
@@ -837,7 +854,23 @@ html, body { overflow-x: clip; }
       + `<div class="r-px">${fmtP(q)}</div><div class="r-nm">${q.label}${MINE.has(c) ? ' · mine' : ''}</div>`
       + `<svg width="${w}" height="${h}" class="${up ? 'up' : 'down'}"><line x1="0" x2="${w}" y1="${(h - (0 - lo) / (hi - lo || 1) * h).toFixed(1)}" y2="${(h - (0 - lo) / (hi - lo || 1) * h).toFixed(1)}" stroke="var(--line-strong)" stroke-dasharray="2 3"/><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
   }
-  function surface(it) { if (!it || it.held) return; if (it.code) setRead(it.code); items.forEach((o) => { if (o.held && o !== it) sink(o); }); it.held = true; it.offTo = null; it.liftTo = 1; schedule(); }
+  const FILL = {
+    dcf: () => { const q = bySym.SYK, dcf = 282.47, lo = 262, hi = 302, x = (v) => ((v - lo) / (hi - lo) * 128).toFixed(0), d = (q.price / dcf - 1) * 100;
+      return `<div><span class="big" style="color:var(--accent)">SYK</span><span class="r-chg" style="color:var(--text);font-size:15px">${fmtP(q)}</span></div>`
+        + `<div class="sub" style="margin-top:6px"><span class="${d >= 0 ? 'down' : 'up'}" style="font-family:var(--f-mono)">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</span> vs my DCF value</div>`
+        + `<div class="bar" style="width:128px;margin-top:26px"><i style="left:${x(dcf)}px"></i><em style="left:${x(dcf)}px">DCF 282</em><b style="left:${x(q.price)}px"></b></div>`; },
+    movers: () => `<div class="k">Today's movers</div>` + ORDER.slice().sort((a, b) => Math.abs(bySym[b].pct) - Math.abs(bySym[a].pct)).slice(0, 4)
+      .map((c, i) => { const q = bySym[c], up = q.pct >= 0; return `<div class="mv" style="font-size:${[27, 21, 17, 13][i]}px;margin-top:${i ? 1 : 5}px;${MINE.has(c) ? 'color:var(--accent)' : ''}">${c}<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(q.pct).toFixed(2)}%</span></div>`; }).join(''),
+    pulse: () => { const all = ORDER.slice().sort((a, b) => bySym[b].pct - bySym[a].pct), ups = all.filter((c) => bySym[c].pct >= 0).length, rows = [6, 5, 3, 2]; let i = 0;
+      return `<div class="k">Desk pulse · <span class="up">${ups} up</span> · <span class="down">${all.length - ups} down</span></div><div style="margin-top:6px">` + rows.map((n) => `<div class="row">` + all.slice(i, i += n).map((c) => { const v = bySym[c].pct, a = (0.35 + 0.65 * Math.min(1, Math.abs(v) / 2.5)).toFixed(2);
+        return `<div class="cell" data-c="${c}" style="background:${v >= 0 ? `rgba(31,138,84,${a})` : `rgba(196,62,58,${a})`}">${c}</div>`; }).join('') + `</div>`).join('') + `</div>`; },
+    session: () => `<div class="k"><span style="color:var(--up)">●</span> NYSE open</div><div class="big" style="font-family:var(--f-mono);font-weight:500;font-size:29px;margin-top:5px">12:39<span style="font-size:13px;color:var(--muted);margin-left:6px">ET</span></div>`
+      + `<div class="sub">closes in 3h 21m</div><div class="bar" style="width:124px;margin-top:11px"><u style="width:${(189 / 390 * 124).toFixed(0)}px"></u><b style="left:${(189 / 390 * 124).toFixed(0)}px"></b></div>`
+      + `<div class="k" style="margin-top:6px;width:124px;display:flex;justify-content:space-between;font-size:9px"><span>9:30</span><span>4:00</span></div>`,
+    latest: () => `<div class="k a">Latest research</div><div class="t">Stryker (SYK)<br>full DCF</div><div class="sub">3 scenarios · 5 peers</div><div class="go">Open →</div>`,
+  };
+  function surface(it) { if (!it || it.held) return; if (it.code) setRead(it.code);
+    if (root.dataset.fill === 'pulse') document.querySelectorAll('#read .cell').forEach((c) => c.classList.toggle('on', c.dataset.c === it.code)); items.forEach((o) => { if (o.held && o !== it) sink(o); }); it.held = true; it.offTo = null; it.liftTo = 1; schedule(); }
   function sink(it) { if (!it || !it.held) return; it.held = false; it.liftTo = 0;
     if (it.flp) { const L = it.ln.lp.L; it.off = ((it.off + L / 2) % L + L) % L - L / 2; it.offTo = 0; } else settle(it);   // a free name swims back to its own gap
     schedule(); }
@@ -931,10 +964,12 @@ html, body { overflow-x: clip; }
     if (n('fmin')) VS.e.fs2[0] = n('fmin'); if (n('fmax')) VS.e.fs2[1] = n('fmax'); if (n('D')) VS.e.ring.D = n('D'); if (n('k')) VS.e.ring.k = n('k');
     if (n('gap')) document.querySelector('.intro').style.marginBottom = n('gap') - 12 + 'px';
     if (n('read')) root.dataset.read = '1';
+    if (FILL[params.get('fill')]) { root.dataset.read = '1'; root.dataset.fill = params.get('fill'); }
     if (n('r2')) VS.e.ring2 = { c0: n('r2c') || 44, w: n('r2w') || 28, fs: 13, D: n('r2D') || 46, k: 0.55, g: 5, K: 24 }; }
   [['name', '#segName'], ['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
     const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
   build(); cruise(); aimCamera(0); setRead('SYK');
+  if (root.dataset.fill) $('#read').innerHTML = FILL[root.dataset.fill]();
   window.__mock = { stop: () => { target = 0; vel = 0; }, set: (t) => { travel = t; paint(); },
     cam: (x, y) => { cam.hover = true; cam.tx = cam.x = x; cam.ty = cam.y = y; aimCamera(0); },
     items: () => items.map((it) => ({ s: it.code, zone: zone(it), held: it.held, lift: +it.lift.toFixed(2), pos: +posOf(it).toFixed(1) })), travel: () => travel };
