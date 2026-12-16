@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · The river</title>
+<style>
+/*FONTS*/
+:root {
+  color-scheme: dark;
+  --bg: #0a0d11; --panel: #10151b; --panel-2: #161c24; --line: #222b36; --line-strong: #323e4d;
+  --text: #dfe5ec; --muted: #8a97a6; --faint: #5f6b7a; --accent: #f0b03f; --accent-ink: #1a1205;
+  --up: #35c27a; --down: #ff615c;
+  --f-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --f-cond: 'IBM Plex Sans Condensed', 'Arial Narrow', sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --gutter: clamp(16px, 2.2vw, 28px);
+
+  /* The hologram keeps its own palette in both themes: it is a lit screen, not ink on paper. */
+  --h-cyan: #5ef2ff; --h-pink: #ff4fd8; --h-amber: #ffc861; --h-up: #4dffa6; --h-down: #ff6f7d;
+  --h-glass: #04080d;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eceae3; --panel: #fbfaf6; --panel-2: #f2f0e9; --line: #d9d4c7; --line-strong: #bcb5a4;
+  --text: #14171b; --muted: #59626e; --faint: #858c96; --accent: #8f6208; --accent-ink: #fff;
+  --up: #11743f; --down: #b3261e;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--f-sans); font-size: 15px; line-height: 1.5; }
+h1, h2, p, dl, dd { margin: 0; }
+button { font: inherit; color: inherit; }
+
+/* ── Mockup chrome (not part of the design) ───────── */
+.mock-bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px var(--gutter);
+  border-bottom: 1px dashed var(--line-strong); font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.mock-bar b { color: var(--text); font-weight: 600; }
+.seg-ctl { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 4px; overflow: hidden; }
+.seg-ctl button { border: 0; background: none; padding: 4px 10px; cursor: pointer; font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.seg-ctl button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.mock-note { flex-basis: 100%; }
+
+/* ── Page context, copied from the live site ─────── */
+.ribbon { height: 25px; background: var(--panel-2); border-bottom: 1px solid var(--line-strong); font-family: var(--f-mono); font-size: 12px;
+  display: flex; align-items: center; gap: 26px; padding: 0 var(--gutter); white-space: nowrap; overflow: hidden; color: var(--muted); }
+.ribbon b { color: var(--text); font-weight: 500; }
+.topbar { height: 52px; display: flex; align-items: center; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); background: var(--panel);
+  font-family: var(--f-cond); font-weight: 700; letter-spacing: .06em; font-size: 15px; }
+.topbar span { color: var(--accent); margin-right: 8px; }
+.desk { padding: 14px var(--gutter) var(--gutter); display: grid; gap: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 14px;
+  background: var(--panel-2); border-bottom: 1px solid var(--line); border-radius: 5px 5px 0 0; }
+.panel-head h2 { font-family: var(--f-cond); font-weight: 600; font-size: 13px; letter-spacing: .09em; text-transform: uppercase; }
+.kv > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 14px; border-bottom: 1px solid var(--line); }
+.kv > div:last-child { border-bottom: 0; }
+.kv dt { color: var(--muted); font-size: 13px; }
+.kv dd { font-family: var(--f-mono); font-size: 13px; text-align: right; }
+.chg { font-family: var(--f-mono); font-size: .86em; font-weight: 500; }
+.chg.up { color: var(--up); }
+.intro { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 12px; }
+.intro-text { padding: 16px clamp(18px, 2.2vw, 26px); display: grid; gap: 8px; align-content: center; position: relative; z-index: 1; }
+.eyebrow { font-family: var(--f-mono); font-size: 12px; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+h1 { font-family: var(--f-cond); font-weight: 700; font-size: clamp(2.2rem, 4.2vw, 3.3rem); line-height: 1; letter-spacing: -.01em; }
+.lede { max-width: 110ch; color: var(--muted); font-size: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; }
+.btn { display: inline-flex; align-items: center; padding: 9px 16px; background: transparent; color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: 4px; font-family: var(--f-cond); font-weight: 600; font-size: 14px;
+  letter-spacing: .05em; text-transform: uppercase; text-decoration: none; }
+.btn-accent { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn-ghost { border-color: transparent; color: var(--muted); }
+.board-stub { height: 120px; }
+.board-stub .panel-head span { font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
+
+/* ── The identity card gets a slot for the hologram ── */
+
+
+/* ── Popover standing in for the quote sheet ─────── */
+.pop { position: fixed; z-index: 50; width: 290px; padding: 12px 14px; border-radius: 6px; background: var(--panel);
+  border: 1px solid var(--line-strong); box-shadow: 0 14px 40px rgba(0,0,0,.45); font-size: 13px; }
+.pop[hidden] { display: none; }
+.pop b { font-family: var(--f-cond); font-size: 18px; letter-spacing: .04em; }
+.pop .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.pop p { color: var(--muted); margin-top: 6px; }
+.pop .chg.down { color: var(--down); }
+
+/* ════════════════════════════════════════════════════
+   THE RIVER · one band of holographic screen looped round the
+   card's corner. Names drift along it like a current, top right
+   to bottom left; hover one and it surfaces and holds.
+   ════════════════════════════════════════════════════ */
+html, body { overflow-x: clip; }
+.desk { padding-top: 34px; }
+.intro-id { position: relative; overflow: visible; }      /* no z-index: the back layer must sit under it */
+.intro-text { display: block; padding: 16px clamp(18px, 2.2vw, 26px); position: relative; z-index: 3; }
+.intro-text > * + * { margin-top: 8px; }
+.intro-text .actions { display: block; }
+.intro-text .actions .btn { margin: 0 6px 8px 0; }
+.wrap-float { float: left; }
+
+.holo { position: absolute; pointer-events: none; }
+.holo-back { z-index: -1; }
+.holo-front { z-index: 5; }
+.scene { position: absolute; inset: 0; transform-style: preserve-3d; }
+.scene > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; backface-visibility: visible; }
+
+.shade { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; pointer-events: none; z-index: 0; }
+.shade i { position: absolute; display: block; transform-origin: 0 0; border-radius: 3px; background: rgba(0,0,0,.5); filter: blur(10px); }
+:root[data-theme="light"] .shade i { background: rgba(20,23,27,.26); }
+
+/* The band: thin stripes, seamless, so its turn can follow the diagonal edge */
+.sf { height: var(--sw);
+  background: linear-gradient(180deg, rgba(8,34,46,.9), rgba(5,14,22,.9));
+  opacity: var(--lit, 1); }
+.sf.o { border-top: 1px solid rgba(94,242,255,.7); box-shadow: 0 -1px 8px rgba(94,242,255,.35); }
+.sf.i { border-bottom: 1px solid rgba(255,79,216,.6); box-shadow: 0 1px 8px rgba(255,79,216,.3); }
+.sf.slat { width: 100px; height: 100px; border: 0; box-shadow: none;
+  background: linear-gradient(90deg, rgba(94,242,255,.55) 0 1.2px, rgba(8,30,40,.92) 1.2px calc(100% - 1.2px), rgba(255,79,216,.5) calc(100% - 1.2px));
+  background-size: 100% 100%; }
+.sf.slat:not(.so) { background: linear-gradient(90deg, rgba(8,30,40,.92) 0 calc(100% - 1.2px), rgba(255,79,216,.5) calc(100% - 1.2px)); }
+.sf.slat:not(.si) { background: linear-gradient(90deg, rgba(94,242,255,.55) 0 1.2px, rgba(8,30,40,.92) 1.2px); }
+.sf.slat:not(.so):not(.si) { background: rgba(8,30,40,.92); }
+.sf.back { background: linear-gradient(180deg, rgba(5,16,24,.95), rgba(3,7,11,.95)); }
+.sf.face { background:
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(94,242,255,.06) 46px 47px, transparent 47px 140px),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(8,34,46,.9), rgba(5,14,22,.9));
+  background-position: var(--flow, 0px) 0, 0 0, 0 0; }
+.sf.rule { background-image: linear-gradient(90deg, rgba(94,242,255,.18) 50%, transparent 50%); background-size: 8px 1px; background-repeat: repeat-x; background-position: var(--flow, 0px) 50%; }
+
+/* Names in the current: no boxes, just light */
+.it { display: grid; justify-items: start; align-content: center; padding: 3px 6px; border-radius: 3px; white-space: nowrap;
+  color: var(--h-cyan); cursor: pointer; will-change: transform; border: 1px solid transparent;
+  font: inherit; background: none; text-align: left;
+  text-shadow: -0.6px 0 rgba(255,79,216,.55), 0.6px 0 rgba(94,242,255,.55), 0 0 10px rgba(94,242,255,.55);
+  transition: background-color .25s, border-color .25s, box-shadow .25s; }
+.it-s { font-family: var(--f-cond); font-weight: 700; font-size: var(--its, 14px); letter-spacing: .06em; line-height: 1.05; }
+.it-s i { font-style: normal; font-size: 9px; margin-left: 4px; vertical-align: 2px; }
+.it .up { color: var(--h-up); }
+.it .down { color: var(--h-down); }
+.it-more { display: none; font-family: var(--f-mono); font-size: 10.5px; line-height: 1.25; color: color-mix(in srgb, var(--h-cyan) 72%, #fff); }
+.it-more b { font-weight: 500; }
+.it-name { display: none; font-family: var(--f-sans); font-size: 10px; letter-spacing: .02em; color: color-mix(in srgb, var(--h-cyan) 55%, #fff); text-shadow: none; opacity: .85; }
+.it.mine { --h-cyan: var(--h-amber); }
+.it.mine .it-s::after { content: '◆'; font-size: 8px; margin-left: 4px; vertical-align: 2px; }
+.holo-front .it.live { pointer-events: auto; }
+/* Surfaced: risen out of the band, on a glass plate, with the detail */
+.it.up { background: rgba(6,22,30,.86); border-color: color-mix(in srgb, var(--h-cyan) 70%, transparent);
+  box-shadow: 0 0 0 1px rgba(255,79,216,.25), 0 0 22px rgba(94,242,255,.35); }
+.it.up .it-more, .it.up .it-name { display: block; }
+.it.up .it-s i { display: none; }
+
+.grip { position: absolute; z-index: 4; pointer-events: auto; cursor: grab; touch-action: none; outline: none; transform-origin: 0 0; }
+.grip.drag, .grip.drag ~ * { cursor: grabbing; }
+.grip:focus-visible { outline: 2px solid var(--h-cyan); outline-offset: 4px; }
+
+@media (max-width: 900px) { .intro { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<div class="mock-bar" role="region" aria-label="Mockup controls">
+  <span><b>Mockup</b> · the river · 32° · one band</span>
+  <span>Density <span class="seg-ctl" id="segDensity"><button data-v="3,40,16">3 lanes</button><button data-v="4,32,14" aria-pressed="true">4 lanes</button></span></span>
+  <span>Depth <span class="seg-ctl" id="segDepth"><button data-v="18">Shallow</button><button data-v="22" aria-pressed="true">Medium</button><button data-v="36">Deep</button></span></span>
+  <span>Theme <span class="seg-ctl" id="segTheme"><button data-v="dark" aria-pressed="true">Dark</button><button data-v="light">Light</button></span></span>
+  <span>Motion <span class="seg-ctl" id="segMotion"><button data-v="on" aria-pressed="true">On</button><button data-v="off">Reduced</button></span></span>
+  <span class="mock-note">Hover a name and it surfaces and holds while the current runs past. Grab the band anywhere and tug it; let go and it coasts. Click a surfaced name to open it. Moving the pointer over the card shifts your viewpoint. Keyboard: Tab to the band, ← → move, ↑ ↓ lane, Enter opens. Prices are a sample from today's feed.</span>
+</div>
+
+<div class="ribbon" aria-hidden="true"><span><b>S&amp;P 500</b> 6,921.35 <span class="chg up">+0.40%</span></span><span><b>Nasdaq</b> 23,296.35 <span class="chg up">+0.82%</span></span><span><b>VIX</b> 24.59</span><span><b>Gold</b> 3,664.60</span><span><b>SYK</b> 291.91</span><span><b>PYPL</b> 52.74</span><span><b>BTC</b> 43,492</span></div>
+<div class="topbar" aria-hidden="true"><span>HW</span> RESEARCH DESK</div>
+
+<main class="desk" id="desk">
+  <div class="intro">
+    <div class="panel intro-id" id="card">
+      <div class="holo holo-back" id="back"><div class="scene" id="sceneB"></div></div>
+      <div class="shade" id="shade"></div>
+      <div class="holo holo-front" id="front"><div class="scene" id="sceneF"></div></div>
+      <div class="grip" id="grip" tabindex="0" role="group" aria-roledescription="ticker band"
+           aria-label="Ticker band, 16 names. Left and right arrows move it, up and down pick a lane, Enter opens the name that has surfaced."></div>
+      <div class="intro-text" id="text">
+        <div class="wrap-float" id="flt" aria-hidden="true"></div>
+        <p class="eyebrow">Financial analyst · Options trader · Data analyst</p>
+        <h1>Harris Waseem</h1>
+        <p class="lede">I build valuation models, write up trades, and test ideas with data. This desk holds the work: a Stryker DCF and M&amp;A white paper, a trading report, a SaaS plan, and a semester of econometrics.</p>
+        <div class="actions"><a class="btn btn-accent" href="#desk">Open the research</a><a class="btn" href="#desk">Download resume</a><a class="btn btn-ghost" href="#desk">Get in touch</a></div>
+      </div>
+    </div>
+    <div class="panel intro-acct">
+      <div class="panel-head"><h2>Account summary</h2></div>
+      <dl class="kv">
+        <div><dt>Research published</dt><dd>7</dd></div>
+        <div><dt>Flagship coverage</dt><dd>SYK · DCF + white paper</dd></div>
+        <div><dt>Simulated book</dt><dd>$1M <span class="chg up">▲ 8%+</span></dd></div>
+        <div><dt>Options trading</dt><dd>4+ years</dd></div>
+        <div><dt>Degrees</dt><dd>BBA FinTech · BA Economics</dd></div>
+      </dl>
+    </div>
+  </div>
+  <section class="panel board-stub" aria-hidden="true"><div class="panel-head"><h2>Thesis board</h2><span>Day change</span></div></section>
+</main>
+
+<div class="pop" id="pop" role="dialog" aria-labelledby="popT" hidden>
+  <div class="row"><b id="popT"></b><span id="popQ"></span></div>
+  <p id="popN"></p>
+  <p>On the site this opens the quote sheet: chart, my levels, my read, headlines.</p>
+</div>
+
+<script>
+(() => {
+  const Q = /*QUOTES*/;
+  const CODE = { 'S&P 500': 'SPX', 'Nasdaq': 'COMP', 'Dow': 'DJIA', 'Russell 2000': 'RUT', 'VIX': 'VIX', 'US 10Y': 'US10Y',
+    'Gold': 'GOLD', 'WTI crude': 'WTI', 'Bitcoin': 'BTC' };
+  const MINE = new Set(['SYK', 'PYPL', 'UBER']);
+  const bySym = {}; Q.forEach((q) => { q.code = CODE[q.symbol] || q.symbol; bySym[q.code] = q; });
+  // Lanes from the corner inward; the lane nearest the corner is the shortest loop.
+  let NL_DESK = 4;
+  
+  const $ = (s) => document.querySelector(s);
+  const root = document.documentElement;
+  const fmtP = (q) => q.kind === 'yield' ? q.price.toFixed(3) + '%' : q.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const itemHTML = (c) => { const q = bySym[c], up = q.pct >= 0;
+    return `<button type="button" class="it${MINE.has(c) ? ' mine' : ''}" data-s="${c}" tabindex="-1" aria-label="${c} ${q.label}, ${fmtP(q)}, ${up ? 'up' : 'down'} ${Math.abs(q.pct).toFixed(2)} percent">`
+      + `<span class="it-s">${c}<i class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'}</i></span>`
+      + `<span class="it-more"><b>${fmtP(q)}</b> <span class="${up ? 'up' : 'down'}">${up ? '+' : ''}${q.pct.toFixed(2)}%</span></span>`
+      + `<span class="it-name">${q.label}</span></button>`; };
+
+  const card = $('#card'), back = $('#back'), front = $('#front'), sceneB = $('#sceneB'), sceneF = $('#sceneF');
+  const shade = $('#shade'), grip = $('#grip'), flt = $('#flt'), text = $('#text');
+  const reduce = () => root.dataset.motion === 'off' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const phone = () => matchMedia('(max-width: 900px)').matches;
+
+  /* ── Geometry ──────────────────────────────────────────────
+     Card space: x right, y down, z toward the viewer; the card face is z = 0.
+     d runs along the band (up and right), n across it (into the card).
+     The band is drawn as thin stripes; each stripe is a loop: a front run at
+     z = +B, a half turn round the card edge it meets, a back run at z = -B,
+     and a half turn round the other edge. Because each stripe turns where it
+     meets the edge, the band as a whole folds along the diagonal edge.        */
+  let LANE = 32, PAD = 8;
+  const M = 90, P = 1250, KSEG = 9, NS_DESK = 9, NS_PHONE = 7, LIFT = 16;
+  let B = 22;
+  let G = null, lanes = [], items = [], travel = 0, vel = 0, target = 0, keyLane = 2, keyOn = false, now = 0;
+  const BASE = 26;
+
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const norm = (a) => mul(a, 1 / Math.hypot(...a));
+
+  function geometry() {
+    const ph = phone();
+    const w = card.clientWidth, h = card.clientHeight, ang = ph ? 11 : 32, t = ang * Math.PI / 180;
+    const nl = ph ? 2 : NL_DESK;
+    return { ph, w, h, ang, nl, d: [Math.cos(t), -Math.sin(t), 0], n: [Math.sin(t), Math.cos(t), 0],
+      c0: ph ? 20 : 30, W: PAD * 2 + nl * LANE, B: ph ? Math.min(B, 18) : B, ns: ph ? NS_PHONE : NS_DESK };
+  }
+
+  // A loop at offset o across the band: where it meets the card's edges, and its length.
+  function loopAt(o) {
+    const { w, h, d, n } = G, b = G.B;
+    const ux = [(0 - o * n[0]) / d[0], (w - o * n[0]) / d[0]], uy = [(h - o * n[1]) / d[1], (0 - o * n[1]) / d[1]];
+    const umin = Math.max(ux[0], uy[0]), umax = Math.min(ux[1], uy[1]), S = umax - umin;
+    return { o, umin, umax, S, L: 2 * S + 2 * Math.PI * b };
+  }
+
+  // Point on a loop at arc length s (s grows down the front run, i.e. with the current).
+  function onLoop(lp, s) {
+    const { d } = G, b = G.B, z = [0, 0, 1], S = lp.S;
+    s = ((s % lp.L) + lp.L) % lp.L;
+    let u, zz, T, N;
+    if (s < S) { u = lp.umax - s; zz = b; T = mul(d, -1); N = z; }
+    else if (s < S + Math.PI * b) { const f = (s - S) / b; u = lp.umin - b * Math.sin(f); zz = b * Math.cos(f);
+      T = add(mul(d, -Math.cos(f)), mul(z, -Math.sin(f))); N = add(mul(d, -Math.sin(f)), mul(z, Math.cos(f))); }
+    else if (s < 2 * S + Math.PI * b) { u = lp.umin + (s - S - Math.PI * b); zz = -b; T = d; N = mul(z, -1); }
+    else { const f = (s - 2 * S - Math.PI * b) / b; u = lp.umax + b * Math.sin(f); zz = -b * Math.cos(f);
+      T = add(mul(d, Math.cos(f)), mul(z, Math.sin(f))); N = add(mul(d, Math.sin(f)), mul(z, -Math.cos(f))); }
+    const p = add(mul(G.n, lp.o), mul(d, u));
+    return { pos: [p[0] + M, p[1] + M, zz], T, N };
+  }
+
+  // A flat element w x h centred on pos, reading along -T, facing N, scaled sx along and sy across.
+  function m3(pos, T, N, w, h, sx = 1, sy = 1) {
+    const X = mul(T, -sx), Y = mul(cross(N, mul(T, -1)), sy), Z = N;
+    const o = add(add(pos, mul(X, -w / 2)), mul(Y, -h / 2));
+    return `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${Z[0]},${Z[1]},${Z[2]},0,${o[0].toFixed(2)},${o[1].toFixed(2)},${o[2].toFixed(2)},1)`;
+  }
+
+  function layoutText() {
+    const cs = getComputedStyle(text);
+    const ox = parseFloat(cs.paddingLeft), oy = parseFloat(cs.paddingTop), tw = text.clientWidth - ox - parseFloat(cs.paddingRight);
+    const { n, c0, W } = G, cI = c0 + W + (G.ph ? 16 : 22);
+    const inside = (x, y) => n[0] * (x + ox) + n[1] * (y + oy) < cI;
+    const rect = [[0, 0], [tw, 0], [tw, 2000], [0, 2000]], poly = [];
+    for (let i = 0; i < 4; i++) {
+      const a = rect[i], b = rect[(i + 1) % 4], ia = inside(...a), ib = inside(...b);
+      if (ia) poly.push(a);
+      if (ia !== ib) { const fa = n[0] * (a[0] + ox) + n[1] * (a[1] + oy) - cI, fb = n[0] * (b[0] + ox) + n[1] * (b[1] + oy) - cI, k = fa / (fa - fb);
+        poly.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); }
+    }
+    if (poly.length < 3) { flt.style.cssText = 'display:none'; return; }
+    const fw = Math.max(...poly.map((p) => p[0])), fh = Math.max(...poly.map((p) => p[1]));
+    if (G.ph) { flt.style.cssText = `display:block;width:${tw}px;height:${fh + 10}px`; return; }
+    flt.style.cssText = `display:block;width:${fw}px;height:${fh}px;shape-outside:polygon(${poly.map((p) => `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`).join(',')})`;
+  }
+
+
+  const ORDER = ['SPX', 'SYK', 'GOLD', 'COMP', 'PYPL', 'VIX', 'JNJ', 'BTC', 'DJIA', 'ABT', 'US10Y', 'UBER', 'RUT', 'BSX', 'WTI', 'EW'];
+  let shownAt = {}, stamp = 0;
+  // Where a slot is on its loop: 0 front run, 1 coming over the top edge,
+  // 2 hidden on the back run, 3 rolling away over the left edge.
+  function zone(it) {
+    const lp = it.ln.lp, s = ((posOf(it) % lp.L) + lp.L) % lp.L, back0 = lp.S + Math.PI * G.B;
+    return s < lp.S ? 0 : s < back0 ? 3 : s < back0 + lp.S ? 2 : 1;
+  }
+  // Rank for the first fill: on view first, then the slots that will surface soonest.
+  function zoneRank(it) {
+    const lp = it.ln.lp, s = ((posOf(it) % lp.L) + lp.L) % lp.L, z = zone(it);
+    return z === 0 ? s : z === 1 ? lp.L + s : z === 3 ? 3 * lp.L + s : 2 * lp.L + (lp.L - s);
+  }
+  function nextCode(it) {
+    const onView = new Set(items.filter((o) => o !== it && o.code && zone(o) <= 1).map((o) => o.code));
+    const pool = ORDER.filter((c) => !onView.has(c));
+    const pick = (pool.length ? pool : ORDER).slice().sort((a, b) => shownAt[a] - shownAt[b])[0];
+    shownAt[pick] = ++stamp; return pick;
+  }
+  function setCode(it, c) {
+    if (it.code === c) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = itemHTML(c); const fresh = tmp.firstChild;
+    it.el.className = fresh.className + (it.el.classList.contains('live') ? ' live' : '');
+    it.el.dataset.s = c; it.el.type = 'button'; it.el.tabIndex = -1; it.el.setAttribute('aria-label', fresh.getAttribute('aria-label'));
+    it.el.innerHTML = fresh.innerHTML; it.code = c; it.wd = it.el.offsetWidth; it.ht = it.el.offsetHeight;
+  }
+
+  let faces = [];
+  function build() {
+    G = geometry(); layoutText(); G = geometry();
+    const { w, h, d, n, ang, W, ns } = G, b = G.B, sw = W / ns;
+    [back, front].forEach((el) => Object.assign(el.style, { left: -M + 'px', top: -M + 'px', width: w + 2 * M + 'px', height: h + 2 * M + 'px', perspective: P + 'px' }));
+    sceneB.innerHTML = ''; sceneF.innerHTML = ''; shade.innerHTML = ''; faces = [];
+    root.style.setProperty('--sw', sw + 0.8 + 'px');
+
+    // The band surface. Each straight run is one sheet whose ends follow the card edges;
+    // each turn is a stack of slats laid along the edge it folds over, so the fold is clean
+    // on a diagonal. Where the band leaves through a card corner, the cut is split there.
+    const cuts = (key) => {                      // v positions (across the band) where the exit edge changes
+      const vs = [0, W], f = (v) => { const l = loopAt(G.c0 + v); return l[key]; };
+      const side = (v) => { const o = G.c0 + v, ux = key === 'umin' ? (0 - o * n[0]) / d[0] : (w - o * n[0]) / d[0],
+        uy = key === 'umin' ? (h - o * n[1]) / d[1] : (0 - o * n[1]) / d[1]; return key === 'umin' ? ux >= uy : ux <= uy; };
+      if (side(0) !== side(W)) { let a = 0, c = W; for (let i = 0; i < 30; i++) { const m = (a + c) / 2; if (side(m) === side(0)) a = m; else c = m; } vs.splice(1, 0, (a + c) / 2); }
+      return vs.map((v) => [v, f(v)]);
+    };
+    const cMin = cuts('umin'), cMax = cuts('umax');
+    const uLo = Math.min(...cMin.map((p) => p[1])), uHi = Math.max(...cMax.map((p) => p[1])), len = uHi - uLo;
+    const sheet = (zz, cls) => {
+      const el = document.createElement('div'), frontSide = zz > 0;
+      const T = frontSide ? mul(d, -1) : d, N = frontSide ? [0, 0, 1] : [0, 0, -1];
+      const c = add(mul(n, G.c0 + W / 2), mul(d, (uLo + uHi) / 2));
+      el.className = 'sf ' + cls + ' o i'; el.style.width = len + 'px'; el.style.height = W + 'px';
+      el.style.transform = m3([c[0] + M, c[1] + M, zz], T, N, len, W);
+      const x = (u) => (frontSide ? u - uLo : uHi - u).toFixed(1) + 'px', y = (v) => (v === 0 ? -10 : v === W ? W + 10 : v).toFixed(1) + 'px';
+      el.style.clipPath = 'polygon(' + [...cMax.map(([v, u]) => `${x(u)} ${y(v)}`), ...cMin.slice().reverse().map(([v, u]) => `${x(u)} ${y(v)}`)].join(',') + ')';
+      (frontSide ? sceneF : sceneB).appendChild(el);
+    };
+    sheet(b, 'face'); sheet(-b, 'back');
+    // Slats: for turn angle f, every point across the band sits on a line parallel to the edge.
+    const roll = (cutList, atMin) => {
+      const st = Math.PI / KSEG;
+      for (let i = 0; i < KSEG; i++) {
+        const f = (i + 0.5) * st;
+        // front-to-back over the min edge: u = umin - B sin f, z = B cos f
+        // back-to-front over the max edge: u = umax + B sin f, z = -B cos f
+        const z = atMin ? b * Math.cos(f) : -b * Math.cos(f), du = (atMin ? -1 : 1) * b * Math.sin(f);
+        const T = atMin ? add(mul(d, -Math.cos(f)), [0, 0, -Math.sin(f)]) : add(mul(d, Math.cos(f)), [0, 0, Math.sin(f)]);
+        const N = atMin ? add(mul(d, -Math.sin(f)), [0, 0, Math.cos(f)]) : add(mul(d, Math.sin(f)), [0, 0, -Math.cos(f)]);
+        const segLen = b * st + 0.9;
+        for (let k = 0; k < cutList.length - 1; k++) {
+          const [v0, u0] = cutList[k], [v1, u1] = cutList[k + 1];
+          const P = (v, u) => { const q = add(mul(n, G.c0 + v), mul(d, u + du)); return [q[0] + M, q[1] + M, z]; };
+          const A = P(v0, u0), C = P(v1, u1);
+          // a 100 x 100 element, skewed: x runs along the edge line, y along the band's travel
+          const X = mul([C[0] - A[0], C[1] - A[1], C[2] - A[2]], 1 / 100), Y = mul(T, -segLen / 100);
+          const o = add(A, mul(Y, -50));
+          const el = document.createElement('div');
+          el.className = 'sf slat' + (v0 === 0 ? ' so' : '') + (v1 === W ? ' si' : '');
+          el.style.transform = `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${N[0]},${N[1]},${N[2]},0,${o[0].toFixed(2)},${o[1].toFixed(2)},${o[2].toFixed(2)},1)`;
+          el.style.setProperty('--lit', (0.42 + 0.58 * Math.max(0, N[2])).toFixed(3));
+          (z >= 0 ? sceneF : sceneB).appendChild(el);
+        }
+      }
+    };
+    roll(cMin, true); roll(cMax, false);
+    // Faint dotted guides between lanes, on the front run only
+    for (let k = 1; k < G.nl; k++) {
+      const lp = loopAt(G.c0 + PAD + k * LANE), mid = onLoop(lp, lp.S / 2), el = document.createElement('div');
+      el.className = 'sf rule'; el.style.cssText += `;width:${lp.S}px;height:1px;opacity:.9;background-color:transparent;`;
+      el.style.transform = m3(mid.pos, mid.T, mid.N, lp.S, 1) + ' translateZ(0.5px)';
+      sceneF.appendChild(el); faces.push(el);
+    }
+    // Shadow of the floating band on the card face
+    const sh = document.createElement('i'), lp0 = loopAt(G.c0 + W / 2), p0 = add(mul(n, G.c0), mul(d, Math.min(loopAt(G.c0).umin, loopAt(G.c0 + W).umin)));
+    Object.assign(sh.style, { left: p0[0] + 'px', top: p0[1] + 'px', width: Math.hypot(w, h) + 'px', height: W + 'px', transform: `rotate(${-ang}deg)` });
+    shade.appendChild(sh);
+
+    // The current. Lanes are packed with slots, more slots than names. A slot swaps its
+    // name while it is hidden behind the card, for one that is not already on view,
+    // so the band always looks full and no name ever shows twice at once.
+    const meas = document.createElement('div'); meas.style.cssText = 'position:absolute;visibility:hidden'; sceneF.appendChild(meas);
+    meas.innerHTML = ORDER.map(itemHTML).join(''); const widest = Math.max(...[...meas.children].map((e) => e.offsetWidth)); meas.remove();
+    const pitch = widest + (G.ph ? 14 : 8);
+    lanes = Array.from({ length: G.nl }, (_, k) => ({ k, lp: loopAt(G.c0 + PAD + (k + 0.5) * LANE) }));
+    items = []; shownAt = {}; ORDER.forEach((c, i) => { shownAt[c] = -i; });
+    lanes.forEach((ln) => {
+      const count = Math.max(3, Math.floor(ln.lp.L / pitch)), sp = ln.lp.L / count;
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('button'); sceneF.appendChild(el);
+        items.push({ el, ln, base: i * sp + ln.k * 29, off: 0, offTo: null, held: false, lift: 0, liftTo: 0,
+          bob: (i * 2.39 + ln.k) % 6.28, inFront: true, wd: 60, ht: 30, code: null, prevS: null });
+      }
+    });
+    // First fill: whatever is on view or about to be gets a distinct name.
+    const order = items.slice().sort((a, b) => zoneRank(a) - zoneRank(b));
+    order.forEach((it) => setCode(it, nextCode(it)));
+
+    const g0 = add(mul(n, G.c0), mul(d, loopAt(G.c0 + W).umin - 40));
+    Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: Math.hypot(w, h) + 80 + 'px', height: W + 'px', transform: `rotate(${-ang}deg)` });
+    keyLane = Math.min(keyLane, lanes.length - 1);
+    paint();
+  }
+
+  const posOf = (it) => it.base + it.off + travel;
+
+  function paint() {
+    lanes.forEach((ln) => { ln.front = null; ln.bestD = 1e9; });
+    items.forEach((it) => {
+      const L0 = it.ln.lp.L, sw0 = 2 * it.ln.lp.S + Math.PI * G.B - 12, sNow = ((posOf(it) % L0) + L0) % L0;
+      if (it.prevS != null && !it.held) {
+        const crossed = (it.prevS < sw0 && sNow >= sw0 && sNow - it.prevS < L0 / 2) || (it.prevS >= sw0 && sNow < sw0 && it.prevS - sNow < L0 / 2);
+        if (crossed) setCode(it, nextCode(it));
+      }
+      it.prevS = sNow;
+    });
+    items.forEach((it) => {
+      const lp = ln_lp(it), s = posOf(it), el = it.el;
+      // A rigid plate on the current: both ends on the loop, so round a turn it spans the chord.
+      const half = it.wd / 2;
+      const a = onLoop(lp, s - half).pos, c = onLoop(lp, s + half).pos;
+      const ch = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], len = Math.hypot(...ch), T = mul(ch, 1 / len);
+      const N0 = onLoop(lp, s).N; let N = norm(add(N0, mul(T, -dot(N0, T))));
+      const L = it.lift, pos = add(mul(add(a, c), 0.5), mul(N, 2 + LIFT * L));
+      el.style.transform = m3(pos, T, N, it.wd, it.ht, (len / it.wd) * (1 + 0.22 * L), 1 + 0.22 * L);
+      const facing = N[2];
+      el.style.opacity = facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.16 * -facing).toFixed(3);
+      const wantFront = pos[2] >= 0;
+      if (wantFront !== it.inFront) { (wantFront ? sceneF : sceneB).appendChild(el); it.inFront = wantFront; }
+      el.classList.toggle('live', facing > 0.9);
+      el.style.zIndex = L > 0.01 ? 2 : '';
+      const sm = ((s % lp.L) + lp.L) % lp.L;
+      if (sm < lp.S) { const dd = Math.abs(sm - lp.S / 2); if (dd < it.ln.bestD) { it.ln.bestD = dd; it.ln.front = it; } }
+    });
+  }
+  // Each name bobs a little across its lane, like something carried on water.
+  function ln_lp(it) {
+    if (reduce()) return it.ln.lp;
+    const o = it.ln.lp.o + Math.sin(now / 900 + it.bob) * 2.2 * (1 - it.lift);
+    return o === it.lp?.o ? it.lp : (it.lp = loopAt(o));
+  }
+
+  // Let a released name sink back into the middle of the gap it is in.
+  function settle(it) {
+    const L = it.ln.lp.L, me = ((posOf(it) % L) + L) % L;
+    const others = items.filter((o) => o !== it && o.ln === it.ln).map((o) => ((posOf(o) % L) + L) % L).sort((a, b) => a - b);
+    if (!others.length) return;
+    let prev = others[others.length - 1] - L, next = others[0];
+    for (let i = 0; i < others.length; i++) { if (others[i] > me) { next = others[i]; prev = i ? others[i - 1] : others[others.length - 1] - L; break; } if (i === others.length - 1) { prev = others[i]; next = others[0] + L; } }
+    it.offTo = it.off + ((prev + next) / 2 - me);
+  }
+
+  /* ── Camera: the viewpoint follows the pointer; idle, it drifts ── */
+  const cam = { x: 0, y: 0, tx: 0, ty: 0, hover: false };
+  function aimCamera(t) {
+    const { w, h } = G, rx = M + Math.min(w * 0.3, 360), ry = M + h * 0.72;
+    if (!cam.hover && !reduce()) { cam.tx = Math.sin(t / 2600) * 170; cam.ty = Math.cos(t / 3400) * 70; }
+    cam.x += (cam.tx - cam.x) * 0.08; cam.y += (cam.ty - cam.y) * 0.08;
+    const o = `${(rx + cam.x).toFixed(1)}px ${(ry + cam.y).toFixed(1)}px`;
+    back.style.perspectiveOrigin = o; front.style.perspectiveOrigin = o;
+  }
+
+  let last = 0, raf = 0, visible = true, dragging = false;
+  function frame(t) {
+    raf = 0; now = t;
+    const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
+    let dT = 0;
+    if (!dragging) { vel += (target - vel) * Math.min(1, dt * 2.2); dT = vel * dt; travel += dT; }
+    items.forEach((it) => {
+      if (it.held) it.off -= dT;                                  // a surfaced name stays put; the current runs under it
+      if (it.offTo != null) { const k = Math.min(1, dt * 3.5); it.off += (it.offTo - it.off) * k; if (Math.abs(it.offTo - it.off) < 0.3) { it.off = it.offTo; it.offTo = null; } }
+      it.lift += (it.liftTo - it.lift) * Math.min(1, dt * 9);
+      it.el.classList.toggle('up', it.lift > 0.45);
+    });
+    aimCamera(t); paint(); schedule();
+  }
+  function schedule() {
+    if (raf || !visible || document.hidden) return;
+    const busy = items.some((it) => it.offTo != null || Math.abs(it.lift - it.liftTo) > 0.01);
+    const still = reduce() && !dragging && !busy && Math.abs(vel) < 0.05 && Math.abs(cam.tx - cam.x) < 0.2 && Math.abs(cam.ty - cam.y) < 0.2;
+    if (still) { last = 0; return; }
+    raf = requestAnimationFrame(frame);
+  }
+  const cruise = () => { target = reduce() || keyOn ? 0 : BASE; if (reduce()) vel = 0; schedule(); };
+
+  /* ── Hover: surface and hold ── */
+  const itemOf = (el) => el && el.closest && items.find((it) => it.el === el.closest('.it'));
+  function surface(it) { if (!it || it.held) return; items.forEach((o) => { if (o.held && o !== it) sink(o); }); it.held = true; it.offTo = null; it.liftTo = 1; schedule(); }
+  function sink(it) { if (!it || !it.held) return; it.held = false; it.liftTo = 0; settle(it); schedule(); }
+  card.addEventListener('pointerover', (e) => { if (!dragging && e.pointerType !== 'touch') surface(itemOf(e.target)); });
+  card.addEventListener('pointerout', (e) => { const it = itemOf(e.target); if (it && itemOf(e.relatedTarget) !== it && !dragging) sink(it); });
+
+  card.addEventListener('pointermove', (e) => {
+    const b = card.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width, ny = (e.clientY - b.top) / b.height;
+    cam.hover = true; cam.tx = Math.max(-120, (nx - 0.3) * 520); cam.ty = Math.max(-50, (ny - 0.7) * 280); schedule();
+  });
+  card.addEventListener('pointerleave', () => { cam.hover = false; schedule(); });
+
+  /* ── Grab: tug the band either way; let go and it coasts ── */
+  const onBand = (el) => el && el.closest && el.closest('.it, .grip');
+  let downX = 0, downY = 0, lastX = 0, lastY = 0, lastT = 0, moved = 0, downEl = null, samples = [];
+  card.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !onBand(e.target)) return;
+    downEl = itemOf(e.target); downX = lastX = e.clientX; downY = lastY = e.clientY; lastT = performance.now(); moved = 0; samples = [];
+    dragging = true; schedule();
+  });
+  addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY, t = performance.now();
+    moved = Math.max(moved, Math.hypot(e.clientX - downX, e.clientY - downY));
+    if (moved > 5) {
+      if (!grip.classList.contains('drag')) { grip.classList.add('drag'); items.forEach(sink); }
+      const du = dx * G.d[0] + dy * G.d[1];                       // only the pull along the band counts
+      travel -= du; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
+      paint();
+    }
+    lastX = e.clientX; lastY = e.clientY; lastT = t;
+  });
+  addEventListener('pointerup', () => {
+    if (!dragging) return; dragging = false; grip.classList.remove('drag');
+    if (moved <= 5 && downEl) { openPop(downEl.el.dataset.s, downEl.el); }
+    else if (samples.length) {
+      const span = Math.max(16, performance.now() - samples[0][0]), dist = samples.reduce((a, p) => a + p[1], 0);
+      vel = Math.max(-1400, Math.min(1400, dist / span * 1000));  // the throw; it eases back to the current's speed
+    }
+    schedule();
+  });
+
+  grip.addEventListener('keydown', (e) => {
+    const ln = lanes[keyLane];
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { items.forEach(sink); travel += (e.key === 'ArrowLeft' ? 1 : -1) * ln.lp.L / ln.codes.length; }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { items.forEach(sink); keyLane = Math.max(0, Math.min(lanes.length - 1, keyLane + (e.key === 'ArrowUp' ? -1 : 1))); }
+    else if ((e.key === 'Enter' || e.key === ' ') && ln.front) { openPop(ln.front.el.dataset.s, ln.front.el); return e.preventDefault(); }
+    else return;
+    e.preventDefault(); paint(); const it = lanes[keyLane].front; if (it) surface(it);
+  });
+  grip.addEventListener('focus', () => { keyOn = true; vel = 0; cruise(); paint(); const it = lanes[keyLane].front; if (it) surface(it); });
+  grip.addEventListener('blur', () => { keyOn = false; items.forEach(sink); cruise(); });
+
+  const pop = $('#pop');
+  function openPop(code, from) {
+    const q = bySym[code], r = from.getBoundingClientRect();
+    $('#popT').textContent = code;
+    $('#popQ').innerHTML = `<span class="chg">${fmtP(q)}</span> <span class="chg ${q.pct >= 0 ? 'up' : 'down'}">${q.pct >= 0 ? '+' : ''}${q.pct.toFixed(2)}%</span>`;
+    $('#popN').textContent = q.label + (MINE.has(code) ? ' · one of my names' : '');
+    pop.hidden = false;
+    pop.style.left = Math.max(10, Math.min(innerWidth - 300, r.right + 12)) + 'px';
+    pop.style.top = Math.max(10, Math.min(innerHeight - pop.offsetHeight - 10, r.top)) + 'px';
+  }
+  document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !e.target.closest('.pop, .it')) pop.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.hidden = true; });
+
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; schedule(); }).observe(card);
+  document.addEventListener('visibilitychange', schedule);
+  let rw = 0; new ResizeObserver(() => { if (card.clientWidth !== rw) { rw = card.clientWidth; build(); } }).observe(card);
+
+  const seg = (id, fn) => $(id).addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...$(id).children].forEach((x) => x.setAttribute('aria-pressed', x === b)); fn(b.dataset.v);
+  });
+  seg('#segDepth', (v) => { B = +v; build(); });
+  seg('#segDensity', (v) => { const [nl, lane, fs] = v.split(',').map(Number); NL_DESK = nl; LANE = lane; root.style.setProperty('--its', fs + 'px'); build(); });
+  seg('#segTheme', (v) => { root.dataset.theme = v; });
+  seg('#segMotion', (v) => { root.dataset.motion = v; cruise(); });
+  const params = new URLSearchParams(location.search);
+  [['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
+    const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
+  build(); cruise(); aimCamera(0);
+  window.__mock = { stop: () => { target = 0; vel = 0; }, set: (t) => { travel = t; paint(); },
+    cam: (x, y) => { cam.hover = true; cam.tx = cam.x = x; cam.ty = cam.y = y; aimCamera(0); },
+    items: () => items.map((it) => ({ s: it.code, zone: zone(it), held: it.held, lift: +it.lift.toFixed(2), pos: +posOf(it).toFixed(1) })), travel: () => travel };
+})();
+</script>
+</body>
+</html>

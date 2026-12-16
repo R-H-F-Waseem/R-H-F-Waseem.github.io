@@ -1,0 +1,91 @@
+# Hero band: design brief
+
+A holographic band of tickers wrapped round the top-left corner of the identity card on the
+Research Desk home page (the card with the name, lede and buttons). This folder is a design
+workspace, not shipped code: nothing here is linked from the site, and the site's own files are
+untouched.
+
+- `mockup.html`: open it in a browser. Self-contained: fonts and sample quotes are inlined.
+- `template.html`: the source. Edit this, then run `python3 design/hero-river/build.py`.
+- `sample-quotes.json`: a snapshot of the site's 16 quotes, so the mockup works offline.
+- `stills-*.png`: screenshots of the current state.
+
+## What the owner asked for, in order
+
+1. A holographic band in the top-left of the hero, with tickers floating in one direction,
+   clickable and interactive. Cyberpunk feel, inspired by the curved Nasdaq screen in Times
+   Square. "A band around the edge before my name; push it to the side unless you think the
+   overlap would look good."
+2. After a drum (a cylinder on the card's left edge) and a diagonal sash: "Think of it like the
+   drum, turned INTO the sash. A round wrap that covers the edge of the square, wrapping the edge
+   diagonally like the sash, with a 3D illusion that the drum section wraps behind the square's
+   edge." Then: "Think of a ribbon or band tied around a wrist. The wrist is the edge of the
+   square, diagonally positioned."
+3. Chose **32°** and **3 lanes** (their first idea was 42° with names only).
+4. "Can we turn it more 3D? Like an actual holographic screen that spins around that edge-point
+   at an angle?"
+5. "The three lanes would be part of one band; drop the boxes round the tickers and their
+   prices; everything floating in one direction of the band like a river, moving diagonally
+   along the length from right to left. Hover a ticker and it should surface and be held in
+   place while the others move on by, until you move away. You should be able to grab the river
+   or band and tug it, and it shifts with momentum."
+6. "Can we hyperpopulate the ribbon so it looks like it's always full? Or do we need more
+   tickers?"
+
+The owner is a former graphic designer and reads things thematically and aesthetically. They
+want the band to feel like *theirs*, not a generic ticker.
+
+## Where the mockup stands
+
+- **Geometry.** One band at 32°, looped round the card's corner. The front run floats at
+  z = +B over the card face. At the top edge and left edge it turns over (half-turns of radius
+  B) and the back run passes behind the card at z = -B. Each turn is built from slats laid
+  along the card edge, so the band folds cleanly along the diagonal. Where the band leaves
+  through a card corner (phones), the cut splits there.
+- **Occlusion.** Two 3D layers with the same perspective: one above the card (z-index 5) and
+  one below it (z-index -1). Anything with z < 0 goes in the lower layer, so the opaque card
+  really hides the back run. **The card must not create a stacking context** (no z-index,
+  transform, filter or opacity on `.intro-id`), or the lower layer stops sitting under it.
+- **Camera.** The pointer moves the perspective origin (lower right of the band only, so the
+  band always shifts away from the text). When idle it drifts slowly; with reduced motion it
+  holds still.
+- **The current.** Four lanes, names only (14px condensed), each with a green or red day arrow.
+  The owner's own names (SYK, PYPL, UBER) are amber with a diamond. Items are rigid plates
+  riding the loop: both ends stay on the loop, so round a turn a plate spans the chord.
+- **Always full.** Lanes are packed with more slots than names (26 slots for 16 names on
+  desktop). A slot swaps its name while it is hidden on the back run, choosing a name that is not
+  already on the face or coming over the top edge. Measured: about 10 names on the face at once,
+  never fewer than 7, no repeats on view, all 16 come round. No extra tickers needed.
+- **Hover.** The name surfaces: it rises 16px, scales 1.22× and a glass plate appears with the
+  price, change and company name. It holds still while the current runs under it. On leave it
+  sinks into the middle of the gap in its lane.
+- **Grab.** Pointer drag anywhere on the band; only the part of the drag along the band counts.
+  A release throws it with momentum, and it eases back to cruise speed.
+- **Text.** A floated element with `shape-outside` follows the band's inner edge, so the
+  eyebrow, name, lede and buttons step in along the diagonal. On phones the band is nearly
+  flat (11°, 2 lanes) and the text starts below it.
+- **Cost.** 49 elements in the 3D scene, 60 fps in headless Chromium. Repainting large surfaces
+  every frame (an animated background on the band) cost 20 fps, so the surfaces are static and
+  only transforms change per frame.
+
+## Known weak spots and open questions
+
+- A surfaced plate near the top-right end of the band can overlap the eyebrow line.
+- At 1440 px the left turn sits in a 28 px page margin; a deeper band (larger B) gets clipped
+  by the viewport.
+- The band's ends beyond the card's top edge read as a flat dark wedge rather than a curve.
+- The light theme keeps the band as a dark lit screen; in the 3D versions it reads almost like a
+  physical rubber band, which may be a strength.
+- Accessibility: the band is a focusable group (arrows move it, Enter opens), and every name is
+  a button with a full label. A plain list of the same quotes already exists in the page's quote
+  ribbon and command line (`/` or Ctrl+K).
+
+## Constraints when it ships
+
+- Prices come from the site's own relay (`/quotes`, 15 s cache), already used by the page:
+  no new requests. Clicking a name opens the existing quote sheet (`openSheet(symbol)` in
+  `assets/app.js`).
+- Vanilla HTML/CSS/JS, no libraries, no build step. The page's JS is a single IIFE in
+  `assets/app.js`; styles in `assets/styles.css`; dark and light themes via `data-theme`.
+- Respect `prefers-reduced-motion`. Pause when off-screen or when the tab is hidden.
+- Do not add anything about private projects. The page shows only the owner's published work.

@@ -1,0 +1,114 @@
+[
+ {
+  "symbol": "S&P 500",
+  "label": "S&P 500",
+  "kind": "price",
+  "price": 6921.35,
+  "pct": 0.4
+ },
+ {
+  "symbol": "Nasdaq",
+  "label": "Nasdaq",
+  "kind": "price",
+  "price": 23296.35,
+  "pct": 0.82
+ },
+ {
+  "symbol": "Dow",
+  "label": "Dow",
+  "kind": "price",
+  "price": 47717.47,
+  "pct": 0.01
+ },
+ {
+  "symbol": "Russell 2000",
+  "label": "Russell 2000",
+  "kind": "price",
+  "price": 2591.2644,
+  "pct": 0.22
+ },
+ {
+  "symbol": "VIX",
+  "label": "VIX",
+  "kind": "price",
+  "price": 24.59,
+  "pct": -3.19
+ },
+ {
+  "symbol": "US 10Y",
+  "label": "US 10Y",
+  "kind": "yield",
+  "price": 4.871,
+  "pct": 0.66
+ },
+ {
+  "symbol": "Gold",
+  "label": "Gold",
+  "kind": "price",
+  "price": 3664.6,
+  "pct": -1.97
+ },
+ {
+  "symbol": "WTI crude",
+  "label": "WTI crude",
+  "kind": "price",
+  "price": 78.14,
+  "pct": 2.71
+ },
+ {
+  "symbol": "Bitcoin",
+  "label": "Bitcoin",
+  "kind": "price",
+  "price": 43492.37,
+  "pct": -1.69
+ },
+ {
+  "symbol": "SYK",
+  "label": "Stryker",
+  "kind": "price",
+  "price": 291.91,
+  "pct": -0.53
+ },
+ {
+  "symbol": "JNJ",
+  "label": "J&J",
+  "kind": "price",
+  "price": 253.33,
+  "pct": -0.95
+ },
+ {
+  "symbol": "ABT",
+  "label": "Abbott",
+  "kind": "price",
+  "price": 103.22,
+  "pct": -0.21
+ },
+ {
+  "symbol": "BSX",
+  "label": "Boston Sci",
+  "kind": "price",
+  "price": 45.195,
+  "pct": -1.06
+ },
+ {
+  "symbol": "EW",
+  "label": "Edwards",
+  "kind": "price",
+  "price": 104.61,
+  "pct": 0.02
+ },
+ {
+  "symbol": "PYPL",
+  "label": "PayPal",
+  "kind": "price",
+  "price": 52.74,
+  "pct": -0.58
+ },
+ {
+  "symbol": "UBER",
+  "label": "Uber",
+  "kind": "price",
+  "price": 57.45,
+  "pct": -0.28
+ }
+]
