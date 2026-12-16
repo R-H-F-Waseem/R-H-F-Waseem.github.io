@@ -273,6 +273,32 @@ html, body { overflow-x: clip; }
 #read .r-nm { font-family: var(--f-sans); font-size: 12px; color: var(--muted); margin-top: 1px; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #read svg { display: block; margin-top: 7px; overflow: visible; }
 #read .up { color: var(--up); } #read .down { color: var(--down); }
+/* The hub: the readout rests on the session clock and now and then flickers over to something from the research. */
+#read.flick { animation: flick .34s linear; }
+@keyframes flick { 0% { opacity: 1; } 12% { opacity: .12; transform: translateX(2px) skewX(-9deg); } 24% { opacity: .8; transform: none; } 38% { opacity: .04; transform: translateX(-3px); }
+  58% { opacity: .7; transform: none; } 72% { opacity: .28; } 100% { opacity: 1; } }
+#read .sec { font-size: 15px; color: var(--muted); }
+/* Reactions, shown on a stand-in thesis board: a tile flashes when its price ticks, the digits that changed roll, and
+   each tile carries a sparkline (a tiny chart of the day with no axes) that draws itself in. */
+.tiles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 12px 14px 14px; }
+.tile { position: relative; padding: 8px 10px 9px; border-radius: 4px; background: var(--panel-2); border-top: 2px solid var(--line-strong); overflow: hidden; }
+.tile.mine { border-top-color: var(--accent); }
+.tile .tl { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--f-cond); font-weight: 700; font-size: 14px; letter-spacing: .04em; }
+.tile .tl .chg { font-size: 12px; }
+.tile .px { font-family: var(--f-mono); font-size: 13px; color: var(--muted); margin-top: 3px; }
+.tile svg { display: block; width: 100%; height: 26px; margin-top: 6px; overflow: visible; }
+.tile polyline { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.2s ease-out forwards; }
+:root[data-motion="off"] .tile polyline { animation: none; stroke-dashoffset: 0; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.tile.fu::after, .tile.fd::after { content: ''; position: absolute; inset: 0; pointer-events: none; animation: flash .8s ease-out forwards; }
+.tile.fu::after { background: var(--up); } .tile.fd::after { background: var(--down); }
+@keyframes flash { from { opacity: .34; } to { opacity: 0; } }
+.ru, .rd { display: inline-block; animation: ru .38s cubic-bezier(.2,.8,.2,1); }
+.rd { animation-name: rd; }
+@keyframes ru { from { transform: translateY(75%); opacity: 0; } }
+@keyframes rd { from { transform: translateY(-75%); opacity: 0; } }
+.tiles-note { padding: 0 14px 10px; font-family: var(--f-mono); font-size: 11px; color: var(--faint); }
+
 /* Other things the corner could hold (?fill=dcf|movers|pulse|session|latest). Each is cut to the same wedge. */
 #read .k { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); }
 #read .k.a { color: var(--accent); }
@@ -843,16 +869,68 @@ html, body { overflow-x: clip; }
   /* ── Hover: surface and hold ── */
   const itemOf = (el) => el && el.closest && items.find((it) => it.el === el.closest('.it'));
   // A stand-in intraday line for the mockup: a fixed random walk per name that ends on its day change.
-  function setRead(c) {
-    const q = bySym[c]; if (!q || !root.dataset.read || root.dataset.fill) return;
-    let sd = [...c].reduce((t, ch) => t * 31 + ch.charCodeAt(0), 7) % 2147483647; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-    const n = 26, ys = [0]; for (let i = 1; i < n; i++) ys.push(ys[i - 1] + rnd() - 0.5);
+  function walk(c, w, h, n = 26) {
+    const q = bySym[c]; let sd = [...c].reduce((t, ch) => t * 31 + ch.charCodeAt(0), 7) % 2147483647; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    const ys = [0]; for (let i = 1; i < n; i++) ys.push(ys[i - 1] + rnd() - 0.5);
     const end = q.pct / Math.max(0.4, Math.abs(q.pct)) * 1.6, fix = ys.map((y, i) => y + (end - ys[n - 1]) * i / (n - 1));
-    const lo = Math.min(...fix), hi = Math.max(...fix), w = 104, h = 30, up = q.pct >= 0;
-    const pts = fix.map((y, i) => `${(i / (n - 1) * w).toFixed(1)},${(h - (y - lo) / (hi - lo || 1) * h).toFixed(1)}`).join(' ');
-    $('#read').innerHTML = `<div><span class="r-sym${MINE.has(c) ? ' mine' : ''}">${c}</span><span class="r-chg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(q.pct).toFixed(2)}%</span></div>`
+    const lo = Math.min(...fix), hi = Math.max(...fix), Y = (y) => (h - (y - lo) / (hi - lo || 1) * h).toFixed(1);
+    return { pts: fix.map((y, i) => `${(i / (n - 1) * w).toFixed(1)},${Y(y)}`).join(' '), zero: Y(0) };
+  }
+  const digits = (el, txt, up) => { const old = el.textContent;       // only the digits that changed roll
+    el.innerHTML = [...txt].map((ch, i) => `<span class="${!reduce() && old && old[i] !== ch && /\d/.test(ch) ? (up ? 'ru' : 'rd') : ''}">${ch}</span>`).join(''); };
+  function chartHTML(c) {
+    const q = bySym[c], up = q.pct >= 0, w = 104, h = 30, k = walk(c, w, h);
+    return `<div><span class="r-sym${MINE.has(c) ? ' mine' : ''}">${c}</span><span class="r-chg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(q.pct).toFixed(2)}%</span></div>`
       + `<div class="r-px">${fmtP(q)}</div><div class="r-nm">${q.label}${MINE.has(c) ? ' · mine' : ''}</div>`
-      + `<svg width="${w}" height="${h}" class="${up ? 'up' : 'down'}"><line x1="0" x2="${w}" y1="${(h - (0 - lo) / (hi - lo || 1) * h).toFixed(1)}" y2="${(h - (0 - lo) / (hi - lo || 1) * h).toFixed(1)}" stroke="var(--line-strong)" stroke-dasharray="2 3"/><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+      + `<svg width="${w}" height="${h}" class="${up ? 'up' : 'down'}"><line x1="0" x2="${w}" y1="${k.zero}" y2="${k.zero}" stroke="var(--line-strong)" stroke-dasharray="2 3"/><polyline points="${k.pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  }
+  const etNow = () => { const o = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date()).map((x) => [x.type, x.value])); return { h: +o.hour % 24, m: +o.minute, s: +o.second, wd: o.weekday }; };
+  function clockHTML() {
+    const t = etNow(), mins = t.h * 60 + t.m, open = !['Sat', 'Sun'].includes(t.wd) && mins >= 570 && mins < 960, left = 960 - mins, fr = open ? (mins - 570) / 390 : mins >= 960 ? 1 : 0, p2 = (v) => String(v).padStart(2, '0');
+    return `<div class="k"><span style="color:${open ? 'var(--up)' : 'var(--faint)'}">●</span> NYSE ${open ? 'open' : 'closed'}</div>`
+      + `<div class="big" style="font-family:var(--f-mono);font-weight:500;font-size:29px;margin-top:5px">${p2(t.h)}:${p2(t.m)}<span class="sec">:${p2(t.s)}</span><span style="font-size:12px;color:var(--muted);margin-left:6px">ET</span></div>`
+      + `<div class="sub">${open ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : 'opens 9:30 ET'}</div><div class="bar" style="width:124px;margin-top:11px"><u style="width:${(fr * 124).toFixed(0)}px"></u><b style="left:${(fr * 124).toFixed(0)}px"></b></div>`
+      + `<div class="k" style="margin-top:6px;width:124px;display:flex;justify-content:space-between;font-size:9px"><span>9:30</span><span>4:00</span></div>`;
+  }
+  const RES = [['Stryker M&amp;A<br>white paper', 'Est. 34% overvalued'], ['Trading<br>report', 'Simulated $1M book ▲ 8%+'], ['FINDEX<br>SaaS plan', 'Pro $20 · Enterprise $75'], ['Econometrics<br>notebooks', 'Monte Carlo · 5,000 runs']];
+  const resHTML = (i) => `<div class="k a">From my research</div><div class="t">${RES[i][0]}</div><div class="sub">${RES[i][1]}</div><div class="go">Open →</div>`;
+  // The hub. Clock, then the DCF gauge, clock, then one piece of research, and round again. Pointing at a name on
+  // the band interrupts with that name's chart; a moment after the pointer leaves, the clock comes back.
+  const hub = () => root.dataset.read === 'hub';
+  let rMode = '', rArg = null, rStep = 0, rRes = 0, rTimer = 0, rHold = false;
+  function show(mode, arg) {
+    rMode = mode; rArg = arg; const el = $('#read');
+    const put = () => { el.innerHTML = rMode === 'clock' ? clockHTML() : rMode === 'dcf' ? `<div class="k a">From my research</div><div style="margin-top:5px">${FILL.dcf()}</div>` : rMode === 'res' ? resHTML(rArg) : chartHTML(rArg); };
+    if (reduce()) return put();
+    el.classList.remove('flick'); void el.offsetWidth; el.classList.add('flick'); setTimeout(put, 120);
+  }
+  function cycle() {
+    clearTimeout(rTimer); if (!hub() || rHold) return;
+    if (reduce()) return show('clock');
+    const m = ['clock', 'dcf', 'clock', 'res'][rStep++ % 4]; show(m, m === 'res' ? rRes++ % RES.length : null);
+    rTimer = setTimeout(cycle, m === 'clock' ? 7000 : 5000);
+  }
+  setInterval(() => { if (hub() && rMode === 'clock' && !document.hidden && !$('#read').classList.contains('flick')) $('#read').innerHTML = clockHTML(); }, 1000);
+  $('#read').addEventListener('animationend', () => $('#read').classList.remove('flick'));
+  function setRead(c) { if (bySym[c] && root.dataset.read === '1' && !root.dataset.fill) $('#read').innerHTML = chartHTML(c); }
+
+  // Reactions demo: a stand-in thesis board whose prices tick (simulated in the mockup; on the site, from the feed).
+  const TILES = ['SYK', 'JNJ', 'ABT', 'BSX', 'EW', 'PYPL', 'UBER'];
+  function tiles() {
+    const st = document.querySelector('.board-stub'); st.style.height = 'auto'; st.removeAttribute('aria-hidden');
+    st.insertAdjacentHTML('beforeend', `<div class="tiles">` + TILES.map((c, i) => { const q = bySym[c], up = q.pct >= 0, k = walk(c, 100, 26);
+      return `<div class="tile${MINE.has(c) ? ' mine' : ''}" data-c="${c}"><div class="tl"><span>${c}</span><span class="chg ${up ? 'up' : 'down'}">${up ? '+' : ''}${q.pct.toFixed(2)}%</span></div><div class="px">${fmtP(q)}</div>`
+        + `<svg viewBox="0 0 100 26" preserveAspectRatio="none" class="chg ${up ? 'up' : 'down'}"><polyline pathLength="1" points="${k.pts}" style="animation-delay:${i * 90}ms"/></svg></div>`; }).join('')
+      + `</div><div class="tiles-note">Mockup: these prices tick on a timer to show the reactions. On the site they would tick with the feed.</div>`);
+    const tick = () => { setTimeout(tick, 650 + Math.random() * 900); if (document.hidden) return;
+      const c = Math.random() < 0.35 && rMode === 'chart' && bySym[rArg] ? rArg : TILES[Math.floor(Math.random() * TILES.length)], q = bySym[c];
+      const prev = q.price / (1 + q.pct / 100), d = (Math.random() - 0.48) * 0.0018, up = d >= 0; q.price *= 1 + d; q.pct = (q.price / prev - 1) * 100;
+      const t = document.querySelector(`.tile[data-c="${c}"]`);
+      if (t) { digits(t.querySelector('.px'), fmtP(q), up); const g = t.querySelector('.tl .chg'); g.textContent = (q.pct >= 0 ? '+' : '') + q.pct.toFixed(2) + '%'; g.className = 'chg ' + (q.pct >= 0 ? 'up' : 'down');
+        if (!reduce()) { t.classList.remove('fu', 'fd'); void t.offsetWidth; t.classList.add(up ? 'fu' : 'fd'); } }
+      if (hub() && rMode === 'chart' && rArg === c && $('#read .r-px')) digits($('#read .r-px'), fmtP(q), up);
+    }; setTimeout(tick, 1600);
   }
   const FILL = {
     dcf: () => { const q = bySym.SYK, dcf = 282.47, lo = 262, hi = 302, x = (v) => ((v - lo) / (hi - lo) * 128).toFixed(0), d = (q.price / dcf - 1) * 100;
@@ -870,8 +948,11 @@ html, body { overflow-x: clip; }
     latest: () => `<div class="k a">Latest research</div><div class="t">Stryker (SYK)<br>full DCF</div><div class="sub">3 scenarios · 5 peers</div><div class="go">Open →</div>`,
   };
   function surface(it) { if (!it || it.held) return; if (it.code) setRead(it.code);
-    if (root.dataset.fill === 'pulse') document.querySelectorAll('#read .cell').forEach((c) => c.classList.toggle('on', c.dataset.c === it.code)); items.forEach((o) => { if (o.held && o !== it) sink(o); }); it.held = true; it.offTo = null; it.liftTo = 1; schedule(); }
-  function sink(it) { if (!it || !it.held) return; it.held = false; it.liftTo = 0;
+    if (root.dataset.fill === 'pulse') document.querySelectorAll('#read .cell').forEach((c) => c.classList.toggle('on', c.dataset.c === it.code)); items.forEach((o) => { if (o.held && o !== it) sink(o); }); it.held = true; it.offTo = null; it.liftTo = 1;
+    if (hub() && it.code) { rHold = true; clearTimeout(rTimer); show('chart', it.code); }   // after the others have sunk, so their leaving does not call the clock back
+    schedule(); }
+  function sink(it) { if (!it || !it.held) return;
+    if (hub()) { rHold = false; clearTimeout(rTimer); rTimer = setTimeout(() => { rStep = 0; cycle(); }, 2500); } it.held = false; it.liftTo = 0;
     if (it.flp) { const L = it.ln.lp.L; it.off = ((it.off + L / 2) % L + L) % L - L / 2; it.offTo = 0; } else settle(it);   // a free name swims back to its own gap
     schedule(); }
   card.addEventListener('pointerover', (e) => { if (!dragging && e.pointerType !== 'touch') surface(itemOf(e.target)); });
@@ -956,20 +1037,21 @@ html, body { overflow-x: clip; }
   seg('#segName', (v) => { if (v) root.dataset.name = v; else delete root.dataset.name; build(); });
   seg('#segTheme', (v) => { root.dataset.theme = v; });
   seg('#segMotion', (v) => { root.dataset.motion = v; cruise(); });
-  const params = new URLSearchParams(location.search);
+  const params = new URLSearchParams(location.search || /*DEFAULTQ*/'');
   // Try-outs for the hoop: ?ang= its angle, ?c0= how far in from the top-left corner its outer edge sits.
   // Also ?lane= row height (band width is 3 rows + 10), ?fmin= ?fmax= name sizes, ?D= depth, ?k= lean, ?gap= space under the hero row.
   { const n = (k) => params.get(k) && +params.get(k);
     if (n('ang')) VS.e.ang = n('ang'); if (n('c0')) VS.e.c0 = n('c0'); if (n('lane')) VS.e.lane = n('lane');
     if (n('fmin')) VS.e.fs2[0] = n('fmin'); if (n('fmax')) VS.e.fs2[1] = n('fmax'); if (n('D')) VS.e.ring.D = n('D'); if (n('k')) VS.e.ring.k = n('k');
     if (n('gap')) document.querySelector('.intro').style.marginBottom = n('gap') - 12 + 'px';
-    if (n('read')) root.dataset.read = '1';
+    if (params.get('read')) root.dataset.read = params.get('read');
     if (FILL[params.get('fill')]) { root.dataset.read = '1'; root.dataset.fill = params.get('fill'); }
     if (n('r2')) VS.e.ring2 = { c0: n('r2c') || 44, w: n('r2w') || 28, fs: 13, D: n('r2D') || 46, k: 0.55, g: 5, K: 24 }; }
   [['name', '#segName'], ['v', '#segV'], ['density', '#segDensity'], ['depth', '#segDepth'], ['theme', '#segTheme'], ['motion', '#segMotion']].forEach(([k, id]) => {
     const v = params.get(k); if (v) $(id).querySelector(`[data-v="${v}"]`)?.click(); });
   build(); cruise(); aimCamera(0); setRead('SYK');
   if (root.dataset.fill) $('#read').innerHTML = FILL[root.dataset.fill]();
+  if (hub()) { cycle(); tiles(); }
   window.__mock = { stop: () => { target = 0; vel = 0; }, set: (t) => { travel = t; paint(); },
     cam: (x, y) => { cam.hover = true; cam.tx = cam.x = x; cam.ty = cam.y = y; aimCamera(0); },
     items: () => items.map((it) => ({ s: it.code, zone: zone(it), held: it.held, lift: +it.lift.toFixed(2), pos: +posOf(it).toFixed(1) })), travel: () => travel };

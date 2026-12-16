@@ -252,6 +252,28 @@ to go through). Add one of these to `?v=e&name=edge&ang=35&c0=128&gap=60`:
 | 5 | `fill=session` | Session clock: time, time to close, progress through the day | clock only (the time shown is fixed in the mockup) |
 | 6 | `fill=latest` | Latest research: title, one line, a link | the site's own research list |
 
+## The hub readout and reactions
+
+`hoop.html` opens straight on the current design (`mockup.html` with
+`?v=e&name=edge&ang=35&c0=128&gap=60&read=hub` built in). `hub-demo.mp4` is a 30 second recording.
+
+**The readout is a hub** (the owner's idea). It rests on the session clock (live New York time,
+time to close, progress through the day). Every 7 seconds it flickers to something from the
+research for 5 seconds and back: the SYK DCF gauge, then in turn the M&A white paper, the trading
+report, the FINDEX plan and the econometrics notebooks. Pointing at a name on the band interrupts
+with that name's day chart; 2.5 seconds after the pointer leaves, the clock returns. Clicking a
+name opens it (the mockup shows a stand-in popover; the site would call `openSheet(symbol)`).
+With reduced motion it stays on the clock and only changes on hover, with no flicker.
+
+**Reactions**, shown on a stand-in thesis board under the hero:
+- a tile flashes green or red when its price ticks;
+- only the digits that changed roll into place;
+- each tile has a sparkline (a small chart of the day with no axes) that draws itself in.
+
+The mockup ticks prices on a timer and its chart lines are invented; the site would use the feed
+and the relay's chart data. The clock treats weekdays 9:30 to 16:00 New York time as open and
+does not know holidays; the site's own market-status logic should drive it.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.

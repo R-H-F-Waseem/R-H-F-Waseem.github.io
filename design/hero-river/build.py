@@ -12,4 +12,6 @@ css = ''.join(f"@font-face{{font-family:'{n}';font-weight:{w};font-display:swap;
 q = json.loads((HERE / 'sample-quotes.json').read_text())
 t = (HERE / 'template.html').read_text().replace('/*FONTS*/', css).replace('/*QUOTES*/', json.dumps(q))
 (HERE / 'mockup.html').write_text(t)
+# hoop.html: the same page opening straight on the current design, for viewing without a query string
+(HERE / 'hoop.html').write_text(t.replace("/*DEFAULTQ*/''", "'v=e&name=edge&ang=35&c0=128&gap=60&read=hub'"))
 print('wrote', HERE / 'mockup.html', len(t), 'bytes')
