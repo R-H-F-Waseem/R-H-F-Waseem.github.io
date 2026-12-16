@@ -113,6 +113,21 @@ ticker screen. `?v=d`, stills `stills-direction-d.png` and `stills-direction-d-p
   at the left, which the page has no room for.
 - **Parked:** moving the name back under the see-through band.
 
+## Fourth pass: E, the hoop
+
+The owner laughed at D ("a deformed piece of glass") and was right: D bends a flat sheet, so it
+reads as bent glass. They asked for a ring that wraps the edge, as large as it needs to be.
+`?v=e`, stills `stills-direction-e.png` and `stills-direction-e-phone.png`.
+
+- **A rigid elliptical hoop**, the same width all the way round, made of identical panels so
+  every seam meets. Its near side crosses the card face, it leaves the card past the top and
+  left edges, and its far side shows dim and mirrored above the card before passing behind it.
+- **One lane on desktop.** The hoop's ends are square to the band, so the whole width must clear
+  the card's edge before it can turn behind. Each extra pixel of width pushes the hoop about
+  0.53 px further left and 0.85 px further up; the page has 28 px of margin on the left.
+  A 44 px band is what fits. Phones keep two lanes.
+- The hoop rises about 40 px above the card, so the hero needs that much room above it.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.
