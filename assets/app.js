@@ -1400,7 +1400,7 @@
       trial = localStorage.getItem('hoop') === '1';
     } catch (e) {}
     let G = null, items = [], key = '', builtAt = 0, travel = 0, vel = 0, target = 0, last = 0, raf = 0, seen = true, dragging = false;
-    let wob = 0, wobV = 0, spin = 0;   // the ring's tilt about its own length, its rate, and how fast the ring is being turned
+    let spin = 0, panels = [];         // how fast the ring is being turned, and its panels
 
     // Which hoop this card gets. Wide: round the lower-left corner. Otherwise across the top, two rows when small.
     function shape() {
@@ -1432,7 +1432,8 @@
         if (q) L += Math.hypot(c[0] - q[0], (c[1] - q[1]) * Math.hypot(1, S.k));
         tab[i] = L; q = c;
       }
-      G = { S, w, h, d, n, W, c0, a, uc: (uT + uB) / 2, tab, L };
+      const uc = (uT + uB) / 2, mid = add(mul(n, c0 + W / 2), mul(d, uc));
+      G = { S, w, h, d, n, W, c0, a, uc, tab, L, rowH: (W - 10) / S.rows, rows: [], mid: [mid[0] + M, mid[1] + M, 0] };
     }
     // A point on the ring: o is the distance across the band, f the angle (0 to π is the near side).
     function at(o, f) {
@@ -1488,7 +1489,7 @@
     }
 
     function build() {
-      sB.innerHTML = ''; sF.innerHTML = ''; items = []; unfit();
+      sB.innerHTML = ''; sF.innerHTML = ''; items = []; panels = []; ta = tb = va = vb = 0; tilted = false; unfit();
       const qs = quotes().filter((q) => Number(q.price) > 0);
       const on = trial && qs.length >= 6;
       card.classList.toggle('has-hoop', on); grip.hidden = !on;
@@ -1502,14 +1503,14 @@
 
       // The ring: identical flat panels, so every seam meets. Edge-on panels glow brighter; the far side is dimmer.
       for (let i = 0; i < S.K; i++) {
-        const f0 = i / S.K * 2 * Math.PI, f1 = (i + 1) / S.K * 2 * Math.PI, A = at(G.c0, f0), A1 = at(G.c0, f1), C = at(G.c0 + G.W, f0);
-        const X = mul([C[0] - A[0], C[1] - A[1], C[2] - A[2]], 0.01), Y = mul([A1[0] - A[0], A1[1] - A[1], A1[2] - A[2]], 0.01), N = norm(cross(X, Y));
-        const el = document.createElement('div'), near = Math.sin((f0 + f1) / 2) > 0;
+        const f0 = i / S.K * 2 * Math.PI, f1 = (i + 1) / S.K * 2 * Math.PI, el = document.createElement('div'), near = Math.sin((f0 + f1) / 2) > 0;
+        const A = at(G.c0, f0), X = [at(G.c0 + G.W, f0), A], Y = [at(G.c0, f1), A], N = norm(cross([X[0][0] - A[0], X[0][1] - A[1], X[0][2] - A[2]], [Y[0][0] - A[0], Y[0][1] - A[1], Y[0][2] - A[2]]));
         el.className = 'hoop-panel';
-        el.style.transform = `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${N[0]},${N[1]},${N[2]},0,${A[0].toFixed(2)},${A[1].toFixed(2)},${A[2].toFixed(2)},1)`;
         el.style.setProperty('--lit', ((near ? 1 : 0.42) * (0.7 + 0.3 * (1 - Math.abs(N[2])))).toFixed(3));
         (near ? sF : sB).appendChild(el);
+        panels.push({ el, f0, f1 });
       }
+      panelsPaint();
 
       // The names. Each loose row is filled all the way round, so the ring is evenly covered, but every name
       // sits at its own height in the row and the gaps are uneven. Size is the day's move. The next name is
@@ -1551,9 +1552,13 @@
           let v = mid;
           for (let t = 0; t < 8; t++) { const v1 = Math.min(Wi - x.h, Math.max(0, mid + (rnd() * 2 - 1) * slack)); if (clear(s, v1, x.w, x.h)) { v = v1; break; } }
           placed.push({ sym: x.q.symbol, s, v, w: x.w, h: x.h });
-          const it = { el: make(x.q), sym: x.q.symbol, o: G.c0 + 5 + v + x.h / 2, base: s, off: 0, dv: 0, vs: 0, vv: 0, kick: null, mass: 0.55 + rnd() * 0.7, skew: rnd() - 0.5, held: false, lift: 0, liftTo: 0, front: true, isUp: false, wd: x.w, ht: x.h, sig: '' };
+          const it = { el: make(x.q), sym: x.q.symbol, o: G.c0 + 5 + v + x.h / 2, s, row: r, gap: 1, jit: v + x.h / 2 - (r + 0.5) * rowH, hs: s, ho: G.c0 + 5 + v + x.h / 2, vs: 0, vv: 0, kick: null, free: false, stuck: 0, mass: 0.55 + rnd() * 0.7, skew: rnd() - 0.5, held: false, lift: 0, liftTo: 0, front: true, isUp: false, wd: x.w, ht: x.h, sig: '' };
           fill(it); items.push(it);
         });
+        const mineRow = items.filter((it) => it.row === r).sort((x, y) => x.s - y.s);
+        mineRow.forEach((it, i) => { const nx = mineRow[(i + 1) % mineRow.length]; it.gap = Math.max(2, (((nx.s - nx.wd / 2) - (it.s + it.wd / 2)) % L + L) % L); });
+        G.rows[r] = { items: mineRow, start: mineRow.length ? mineRow[0].s - mineRow[0].wd / 2 : 0 };
+        lay(r);
       }
 
       // The grab area lies along the near side.
@@ -1563,21 +1568,37 @@
       aim(0); paint(); cruise();
     }
 
+    // The ring's tilt, about its own length (ta) and about the line across it (tb), turns every point round the
+    // ring's centre. Flat is the usual case and costs nothing.
+    const rot = (v, k, c, s) => add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c)));
+    let ta = 0, tb = 0, va = 0, vb = 0, tilted = false;
+    const lean = (v) => (tilted ? rot(rot(v, G.d, Math.cos(ta), Math.sin(ta)), G.n, Math.cos(tb), Math.sin(tb)) : v);
+    const leanAt = (p) => (tilted ? add(G.mid, lean([p[0] - G.mid[0], p[1] - G.mid[1], p[2]])) : p);
+    function panelsPaint() {
+      panels.forEach((q) => {
+        const A = leanAt(at(G.c0, q.f0)), A1 = leanAt(at(G.c0, q.f1)), C = leanAt(at(G.c0 + G.W, q.f0));
+        const X = mul([C[0] - A[0], C[1] - A[1], C[2] - A[2]], 0.01), Y = mul([A1[0] - A[0], A1[1] - A[1], A1[2] - A[2]], 0.01), N = norm(cross(X, Y));
+        q.el.style.transform = `matrix3d(${X[0]},${X[1]},${X[2]},0,${Y[0]},${Y[1]},${Y[2]},0,${N[0]},${N[1]},${N[2]},0,${A[0].toFixed(2)},${A[1].toFixed(2)},${A[2].toFixed(2)},1)`;
+      });
+    }
+
     function paint() {
       if (!G) return;
       items.forEach((it) => {
-        const s = it.base + it.off + travel, half = it.wd / 2, el = it.el;
+        const s = it.s + travel, half = it.wd / 2, el = it.el;
         // A rigid plate on the ring: both ends on it, so round a turn it spans the chord.
-        const o = it.o + it.dv, a = along(o, s - half).pos, c = along(o, s + half).pos;
+        const a = leanAt(along(it.o, s - half).pos), c = leanAt(along(it.o, s + half).pos);
         const ch = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], T = mul(ch, 1 / Math.hypot(ch[0], ch[1], ch[2]));
-        const N0 = along(o, s).N, N = norm(add(N0, mul(T, -dot(N0, T)))), lift = it.lift, facing = N[2];
+        const N0 = lean(along(it.o, s).N), N = norm(add(N0, mul(T, -dot(N0, T)))), lift = it.lift, facing = N[2];
         const pos = add(mul(add(a, c), 0.5), mul(N, 2 + LIFT * lift));
-        el.style.transform = m3(pos, T, N, it.wd, it.ht, 1 + 0.06 * lift);   // surfaced: a touch nearer and larger, still lying in the ring
+        el.style.transform = m3(pos, T, N, it.wd, it.ht, 1 + 0.06 * lift);   // lifted: a touch nearer and larger, still lying in the ring
         el.style.opacity = facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.4 * -facing).toFixed(3);
         const inFront = pos[2] >= 0;
         if (inFront !== it.front) { (inFront ? sF : sB).appendChild(el); it.front = inFront; }
-        el.classList.toggle('live', facing > 0.55);
-        el.style.zIndex = lift > 0.01 ? 2 : '';
+        const live = facing > 0.55;
+        if (live !== it.live) { it.live = live; el.classList.toggle('live', live); }
+        const z = lift > 0.01 ? '2' : '';
+        if (z !== it.z) { it.z = z; el.style.zIndex = z; }
         it.facing = facing; it.sx = pos[0];
       });
     }
@@ -1589,15 +1610,22 @@
       const o = `${(M + Math.min(G.w * 0.3, 360) + Math.sin(t / 3100) * 46 * sway).toFixed(1)}px ${(M + G.h * 0.72 + Math.cos(t / 4300) * 20 * sway).toFixed(1)}px`;
       back.style.perspectiveOrigin = o; front.style.perspectiveOrigin = o;
     }
-    // Weight: turning the ring faster than it cruises tips it about its own length, like a hoop spun on a finger.
-    // The tilt is on a loose spring, so after a tug or a throw it rocks a few times and settles.
+
+    // Wobble. Nobody turns a hoop dead straight: whatever sideways push there was in the drag tips the ring, and
+    // pushing near an end tips it end over end as well. While the ring spins, its tilt swings round like a
+    // spun coin's, faster for a faster spin, on a loose spring that lets it die away.
     function rock(dt) {
-      if (still.matches) { wob = wobV = 0; return; }
-      const want = Math.max(-1, Math.min(1, (spin - target) / 1100)) * 0.07;
-      wobV += ((want - wob) * 90 - wobV * 3.4) * dt; wob += wobV * dt;
-      const c = add(mul(G.n, G.c0 + G.W / 2), mul(G.d, G.uc)), cx = (c[0] + M).toFixed(1), cy = (c[1] + M).toFixed(1);
-      const tf = Math.abs(wob) < 0.0005 && Math.abs(wobV) < 0.002 ? '' : `translate3d(${cx}px,${cy}px,0) rotate3d(${G.d[0].toFixed(4)},${G.d[1].toFixed(4)},0,${wob.toFixed(4)}rad) translate3d(${-cx}px,${-cy}px,0)`;
-      if (tf !== rock.last) { rock.last = tf; sB.style.transform = tf; sF.style.transform = tf; }
+      if (still.matches) { ta = tb = va = vb = 0; }
+      else {
+        va += (-34 * ta - 1.7 * va) * dt; vb += (-34 * tb - 1.7 * vb) * dt;
+        ta += va * dt; tb += vb * dt;
+        const w = Math.max(-6, Math.min(6, spin / 300)) * dt, c = Math.cos(w), s = Math.sin(w);
+        [ta, tb] = [ta * c - tb * s, ta * s + tb * c]; [va, vb] = [va * c - vb * s, va * s + vb * c];
+        ta = Math.max(-0.24, Math.min(0.24, ta)); tb = Math.max(-0.16, Math.min(0.16, tb));
+      }
+      const now = Math.abs(ta) > 0.0006 || Math.abs(tb) > 0.0006 || Math.abs(va) > 0.004 || Math.abs(vb) > 0.004;
+      if (!now) ta = tb = va = vb = 0;
+      if (now || tilted) { tilted = now; panelsPaint(); }
     }
 
     function frame(t) {
@@ -1605,13 +1633,16 @@
       const dt = Math.min(0.05, (t - (last || t)) / 1000);
       last = t;
       let moved = 0;
-      if (!dragging) { vel += (target - vel) * Math.min(1, dt * 2.2); moved = vel * dt; travel += moved; spin = vel; }
-      else { const now = performance.now(); samples = samples.filter((p) => now - p[0] < 90); spin = samples.reduce((a, p) => a + p[1], 0) / 0.09; }
+      if (!turning) {
+        // The ring coasts on its own momentum: a steady rub plus drag that grows with speed, so a hard throw runs
+        // for seconds and a nudge stops almost at once. Then it settles into its cruising speed.
+        const over = vel - target, lose = (70 + 0.55 * Math.abs(over)) * dt;
+        vel = Math.abs(over) <= lose ? target : vel - Math.sign(over) * lose;
+        moved = vel * dt; travel += moved; spin = vel;
+      } else { const now = performance.now(); samples = samples.filter((p) => now - p[0] < 90); spin = samples.reduce((a, p) => a + p[1], 0) / 0.09; }
       items.forEach((it) => {
-        if (it.held) { it.off -= moved; it.vs = it.vv = 0; }   // a surfaced name stays put while the ring turns under it
-        it.lift += (it.liftTo - it.lift) * Math.min(1, dt * 9);
-        const up = it.lift > 0.45;
-        if (up !== it.isUp) { it.isUp = up; it.el.classList.toggle('up', up); }
+        if (it.held || it === carried) { it.s -= moved; it.vs = it.vv = 0; }   // a lifted name stays under the pointer while the ring turns
+        it.lift += (it.liftTo - it.lift) * Math.min(1, dt * 20);
       });
       shake(dt); jostle(dt); aim(t); rock(dt); paint(); schedule();
     }
@@ -1625,18 +1656,43 @@
     let keyOn = false;
     function cruise() { target = still.matches || keyOn ? 0 : CRUISE; if (still.matches) vel = 0; schedule(); }
 
-    // Hover: surface and hold.
+    // Places. Each row keeps its names in order round the ring, and a name's place follows from that order. So
+    // when a name is set down somewhere new, the names either side move apart to take it in and the gap it left
+    // closes. Nothing ever has to travel back across the ring.
+    const wrap = (x) => ((x + G.L / 2) % G.L + G.L) % G.L - G.L / 2;
+    const rowMid = (r) => G.c0 + 5 + (r + 0.5) * G.rowH;
+    function lay(r) {
+      const row = G.rows[r], n = row.items.length;
+      if (!n) return;
+      const spare = G.L - row.items.reduce((t, it) => t + it.wd, 0), gs = row.items.reduce((t, it) => t + it.gap, 0);
+      const set = () => { let at = row.start; row.items.forEach((it) => { it.hs = at + it.wd / 2; at += it.wd + spare * it.gap / gs; }); };
+      set();
+      row.start += row.items.reduce((t, it) => t + wrap(it.s - it.hs), 0) / n;   // slide the whole row to where its names already are
+      set();
+    }
+    function seat(it) {
+      const old = it.row, want = Math.max(0, Math.min(G.S.rows - 1, Math.floor((it.o - G.c0 - 5) / G.rowH)));
+      G.rows[old].items = G.rows[old].items.filter((x) => x !== it);
+      const full = (r) => G.L - G.rows[r].items.reduce((t, x) => t + x.wd, 0) - it.wd < (G.rows[r].items.length + 1) * 6;
+      const r = full(want) ? old : want, row = G.rows[r];
+      row.items.push(it);
+      row.items.sort((x, y) => (((x.s - row.start) % G.L + G.L) % G.L) - (((y.s - row.start) % G.L + G.L) % G.L));
+      it.row = r; it.ho = Math.max(G.c0 + 5 + it.ht / 2, Math.min(G.c0 + G.W - 5 - it.ht / 2, rowMid(r) + it.jit));
+      lay(r); if (old !== r) lay(old);
+    }
+
+    // Hover lights a name at once and lifts it clear of the ring, so the others pass beneath it.
     const itemOf = (el) => { const b = el && el.closest && el.closest('.hoop-it'); return b ? items.find((it) => it.el === b) : null; };
     function surface(it) {
       if (!it || it.held) return;
       items.forEach((o) => { if (o.held) sink(o); });
-      it.held = true; it.heldAt = performance.now(); it.kick = null; it.liftTo = 1; schedule();
+      it.held = true; it.heldAt = performance.now(); it.kick = null; it.free = false; it.liftTo = 1; it.el.classList.add('up'); schedule();
     }
     function sink(it) {
       if (!it || !it.held) return;
-      it.held = false; it.liftTo = 0;
-      it.off = ((it.off + G.L / 2) % G.L + G.L) % G.L - G.L / 2;                  // from here its spring swims it back to its own gap
-      if (it.kick && !still.matches) { it.vs = it.kick[0]; it.vv = it.kick[1]; }
+      it.held = false; it.liftTo = 0; it.el.classList.remove('up');
+      if (it.kick && !still.matches) { it.vs = it.kick[0]; it.vv = it.kick[1]; it.free = true; }   // thrown: it finds a place when it lands
+      else seat(it);                                                                             // set down: it takes a place here
       it.kick = null;
       schedule();
     }
@@ -1644,21 +1700,19 @@
     card.addEventListener('pointerover', (e) => {
       const it = itemOf(e.target);
       if (it && it.held) clearTimeout(sinkT);
-      if (it && !dragging && e.pointerType !== 'touch') surface(it);
+      if (it && !dragging && !it.free && e.pointerType !== 'touch') surface(it);   // a name in flight cannot be caught
     });
     card.addEventListener('pointerout', (e) => {
       const it = itemOf(e.target);
       if (!it || itemOf(e.relatedTarget) === it || dragging) return;
-      // The name follows the way the pointer left: its speed over the last moment, turned into the ring's own
-      // directions (along it and across it), and kept gentle.
+      // A name the pointer rested on follows the way the pointer leaves, gently. Ones it only crossed stay put.
       const t = performance.now(), tr = trail.filter((q) => t - q[0] < 90);
-      // Only a name the pointer rested on is thrown; ones it merely crossed on the way stay put.
       if (it.held && tr.length && t - it.heldAt > 220) {
         const dt = Math.max(16, t - tr[0][0]) / 1000, vx = (e.clientX - tr[0][1]) / dt, vy = (e.clientY - tr[0][2]) / dt;
         const lim = (v) => Math.max(-520, Math.min(520, v * 0.4));
         it.kick = [lim(-(vx * G.d[0] + vy * G.d[1])), lim(vx * G.n[0] + vy * G.n[1])];
       }
-      clearTimeout(sinkT); sinkT = setTimeout(() => sink(it), 120);
+      clearTimeout(sinkT); sinkT = setTimeout(() => sink(it), 50);
     });
     let trail = [];
     card.addEventListener('pointermove', (e) => {
@@ -1676,64 +1730,81 @@
       const jolt = spun - was;
       if (still.matches || Math.abs(jolt) < 2.5) return;
       items.forEach((it) => {
-        if (it.held) return;
-        it.vs = Math.max(-760, Math.min(760, it.vs - jolt * 0.5 * it.mass));
+        if (it.held || it === carried) return;
+        it.vs = Math.max(-760, Math.min(760, it.vs - jolt * 0.65 * it.mass));
         it.vv = Math.max(-420, Math.min(420, it.vv + jolt * 0.42 * it.skew));
       });
     }
 
-    // Names have a little weight. Each sits on a soft spring to its own place on the ring. One that is set
-    // moving can knock into its neighbours and pass some of its speed on; everything loses speed as it goes,
-    // and the springs bring every name home.
-    const loose = (it) => !it.held && (Math.abs(it.vs) > 1.5 || Math.abs(it.vv) > 1.5 || Math.abs(it.off) > 0.4 || Math.abs(it.dv) > 0.4);
+    // Names have weight. Each is held to its place by a soft spring. Names that meet always knock: they part,
+    // and pass speed to each other with some lost. A thrown name flies free until it slows, then takes a place
+    // where it lands; a name that cannot reach its place takes one where it is.
+    // Two names meeting: a bigger name is heavier, and one thrown by hand carries through like a shot. Some speed is lost.
+    const heft = (it) => it.wd * it.ht / 1500 * (it.free ? 2.6 : 1);
+    const knock = (a, b, u, w) => { const ma = heft(a), mb = heft(b), p = ma * u + mb * w, e = 0.7 * (u - w); return [(p - mb * e) / (ma + mb), (p + ma * e) / (ma + mb)]; };
+    const loose = (it) => !it.held && it !== carried && (it.free || Math.abs(it.vs) > 1.5 || Math.abs(it.vv) > 1.5 || Math.abs(wrap(it.s - it.hs)) > 0.4 || Math.abs(it.o - it.ho) > 0.4);
     function jostle(dt) {
       const live = items.filter(loose);
       if (!live.length) return;
       const lo = G.c0 + 5, hi = G.c0 + G.W - 5;
       live.forEach((it) => {
-        it.vs += (-16 * it.off - 3.6 * it.vs) * dt; it.vv += (-16 * it.dv - 3.6 * it.vv) * dt;
-        it.off += it.vs * dt; it.dv += it.vv * dt;
-        const top = lo + it.ht / 2 - it.o, bot = hi - it.ht / 2 - it.o;        // the band's edges turn it back
-        if (it.dv < top) { it.dv = top; it.vv = Math.abs(it.vv) * 0.5; } else if (it.dv > bot) { it.dv = bot; it.vv = -Math.abs(it.vv) * 0.5; }
-        if (!loose(it)) { it.off = it.dv = it.vs = it.vv = 0; }
+        const speed = Math.hypot(it.vs, it.vv);
+        if (it.free) {
+          const k = Math.max(0, 1 - 1.5 * dt); it.vs *= k; it.vv *= k;
+          if (speed < 70) { it.free = false; seat(it); }
+        } else {
+          const ds = wrap(it.s - it.hs);
+          it.vs += (-18 * ds - 4.2 * it.vs) * dt; it.vv += (-18 * (it.o - it.ho) - 4.2 * it.vv) * dt;
+          if (Math.abs(ds) > 24 && speed < 14) { it.stuck += dt; if (it.stuck > 0.8) { it.stuck = 0; seat(it); } } else it.stuck = 0;
+        }
+        it.s += it.vs * dt; it.o += it.vv * dt;
+        const top = lo + it.ht / 2, bot = hi - it.ht / 2;                        // the band's edges turn it back
+        if (it.o < top) { it.o = top; it.vv = Math.abs(it.vv) * 0.5; } else if (it.o > bot) { it.o = bot; it.vv = -Math.abs(it.vv) * 0.5; }
+        if (!loose(it)) { it.s = it.hs; it.o = it.ho; it.vs = it.vv = 0; }
       });
-      // Knocks. Only names near their own place take part, so one swimming home from far off passes through.
       live.forEach((a) => {
-        if (Math.abs(a.off) > 140) return;
         items.forEach((b) => {
-          if (b === a || b.held || Math.abs(b.off) > 140) return;
-          let dx = (b.base + b.off) - (a.base + a.off); dx = ((dx + G.L / 2) % G.L + G.L) % G.L - G.L / 2;
-          const dy = (b.o + b.dv) - (a.o + a.dv), px = (a.wd + b.wd) / 2 - 3 - Math.abs(dx), py = (a.ht + b.ht) / 2 - 3 - Math.abs(dy);
+          if (b === a || b.held || b === carried) return;
+          const dx = wrap(b.s - a.s), dy = b.o - a.o, px = (a.wd + b.wd) / 2 - 3 - Math.abs(dx), py = (a.ht + b.ht) / 2 - 3 - Math.abs(dy);
           if (px <= 0 || py <= 0) return;
           if (px < py) {                                 // they meet end to end: part them and swap speed along the ring
-            const sg = dx >= 0 ? 1 : -1;
-            if (a.off * sg < -1 && b.off * sg > 1) return;   // each is on the wrong side of the other: let them cross to get home
-            a.off -= sg * px / 2; b.off += sg * px / 2;
-            if ((a.vs - b.vs) * sg > 0) { const t = a.vs; a.vs = b.vs * 0.72; b.vs = t * 0.72; }
+            const sg = dx >= 0 ? 1 : -1; a.s -= sg * px / 2; b.s += sg * px / 2;
+            if ((a.vs - b.vs) * sg > 0) [a.vs, b.vs] = knock(a, b, a.vs, b.vs);
           } else {                                       // one above the other: the same, across the ring
-            const sg = dy >= 0 ? 1 : -1;
-            if (a.dv * sg < -1 && b.dv * sg > 1) return;
-            a.dv -= sg * py / 2; b.dv += sg * py / 2;
-            if ((a.vv - b.vv) * sg > 0) { const t = a.vv; a.vv = b.vv * 0.72; b.vv = t * 0.72; }
+            const sg = dy >= 0 ? 1 : -1; a.o -= sg * py / 2; b.o += sg * py / 2;
+            if ((a.vv - b.vv) * sg > 0) [a.vv, b.vv] = knock(a, b, a.vv, b.vv);
           }
         });
       });
     }
-    // Grab: tug the ring either way along its length; let go and it coasts back to its own speed.
-    let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [];
+
+    // Grab. Press and drag the ring to turn it; let go and it coasts. Press and drag a name the pointer has
+    // rested on to pick it up and carry it; let go and it is thrown with the speed of the hand.
+    let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [], turning = false, carried = null, carry = [];
     card.addEventListener('pointerdown', (e) => {
       if (!G || e.button !== 0 || !e.target.closest('.hoop-it, .hoop-grip')) return;
       downEl = itemOf(e.target); downTouch = e.pointerType === 'touch';
-      downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = [];
-      dragging = true; schedule();
+      downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = []; carry = [];
+      carried = downEl && downEl.held && performance.now() - downEl.heldAt > 220 && !still.matches ? downEl : null;
+      dragging = true; turning = false; schedule();
     });
     window.addEventListener('pointermove', (e) => {
       if (!dragging) return;
-      const t = performance.now(), du = (e.clientX - lastX) * G.d[0] + (e.clientY - lastY) * G.d[1];
+      const t = performance.now(), dx = e.clientX - lastX, dy = e.clientY - lastY, du = dx * G.d[0] + dy * G.d[1], dn = dx * G.n[0] + dy * G.n[1];
       movedPx = Math.max(movedPx, Math.hypot(e.clientX - downX, e.clientY - downY));
       if (movedPx > 5) {
-        if (!grip.classList.contains('drag')) { grip.classList.add('drag'); items.forEach(sink); }
-        travel -= du; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
+        if (carried) {
+          grip.classList.add('drag'); clearTimeout(sinkT);
+          carried.s -= du; carried.o = Math.max(G.c0 + 5 + carried.ht / 2, Math.min(G.c0 + G.W - 5 - carried.ht / 2, carried.o + dn));
+          carry.push([t, -du, dn]); carry = carry.filter((p) => t - p[0] < 90);
+        } else {
+          if (!turning) { turning = true; grip.classList.add('drag'); items.forEach(sink); }
+          travel -= du; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
+          if (!still.matches) {                         // the sideways part of the pull tips the ring; near an end it also pitches it
+            const b = card.getBoundingClientRect(), reach = Math.max(-1, Math.min(1, (((e.clientX - b.left) * G.d[0] + (e.clientY - b.top) * G.d[1]) - G.uc) / G.a));
+            va += dn * 0.026; vb += dn * reach * 0.018;
+          }
+        }
         paint();
       }
       lastX = e.clientX; lastY = e.clientY;
@@ -1741,16 +1812,22 @@
     const release = (tap) => {
       if (!dragging) return;
       dragging = false; grip.classList.remove('drag');
+      const it = carried; carried = null;
       if (movedPx <= 5 && tap) {
-        // On a touch screen the first tap surfaces a name and the second opens it.
+        // On a touch screen the first tap lights a name and the second opens it.
         if (downEl && downTouch && !downEl.held) surface(downEl);
         else if (downEl) openSheet(downEl.sym, grip);
         else if (downTouch) items.forEach(sink);
-      } else if (samples.length) {
+      } else if (it) {
+        const span = Math.max(16, performance.now() - (carry.length ? carry[0][0] : 0)) / 1000, lim = (v, m) => Math.max(-m, Math.min(m, v));
+        it.kick = carry.length ? [lim(carry.reduce((a, p) => a + p[1], 0) / span, 1500), lim(carry.reduce((a, p) => a + p[2], 0) / span, 900)] : null;
+        if (it.kick && Math.hypot(it.kick[0], it.kick[1]) < 60) it.kick = null;
+        sink(it);
+      } else if (turning && samples.length) {
         const span = Math.max(16, performance.now() - samples[0][0]);
-        vel = Math.max(-1400, Math.min(1400, samples.reduce((a, p) => a + p[1], 0) / span * 1000));
-        if (!still.matches) wobV += vel / 1400 * 1.1;        // letting go knocks it, and it rocks back
+        vel = Math.max(-2600, Math.min(2600, samples.reduce((a, p) => a + p[1], 0) / span * 1000));
       }
+      turning = false;
       schedule();
     };
     window.addEventListener('pointerup', () => release(true));

@@ -325,7 +325,7 @@ h1 {
 .hoop-scene { position: absolute; inset: 0; transform-style: preserve-3d; }
 .hoop-scene > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; backface-visibility: visible; }
 .hoop-panel {
-  width: 100px; height: 100px; opacity: var(--lit, 1);
+  width: 100px; height: 100px; opacity: var(--lit, 1); will-change: transform;
   background:
     linear-gradient(90deg, var(--hp-edge-o) 0 1.5px, transparent 1.5px calc(100% - 1.5px), var(--hp-edge-i) calc(100% - 1.5px)),
     linear-gradient(90deg, var(--hp-glow-o), transparent 30% 70%, var(--hp-glow-i)),
