@@ -857,20 +857,66 @@
   const CHART_TTL = { '1d': 60 * 1000, '5d': 5 * 60 * 1000, '1mo': 15 * 60 * 1000, '6mo': 60 * 60 * 1000, '1y': 60 * 60 * 1000 };
   const chartCache = new Map();
   const sh = { sym: null, range: '1d', data: null, err: false, hover: -1, opener: null, timer: 0, seq: 0 };
-  // Words that tie a headline to a symbol. Tickers match in capitals only.
+  // Headlines on the sheet: the symbol's own Yahoo Finance feed (from the relay's /headlines), plus
+  // anything in the newswire that names it. These words tie a wire headline to a symbol; they are
+  // kept narrow, since a loose word ("stocks") pulls in listicles. Tickers match in capitals only.
   const NEWS_WORDS = {
     SYK: ['Stryker'], JNJ: ['Johnson & Johnson', 'J&J'], ABT: ['Abbott'], BSX: ['Boston Scientific'],
     EW: ['Edwards Lifesciences'], PYPL: ['PayPal'], UBER: ['Uber'],
-    'S&P 500': ['S&P 500', 'S&P', 'Wall Street', 'stocks'], Nasdaq: ['Nasdaq', 'tech stocks'], Dow: ['Dow'],
-    'Russell 2000': ['Russell', 'small caps', 'small-cap'], VIX: ['VIX', 'volatility'],
-    'US 10Y': ['Treasury', 'Treasuries', 'yields', 'bond'], Gold: ['gold'], 'WTI crude': ['oil', 'crude', 'OPEC'],
+    'S&P 500': ['S&P 500', 'S&P', 'Wall Street', 'stock market'], Nasdaq: ['Nasdaq Composite', 'Nasdaq 100'], Dow: ['Dow Jones', 'the Dow'],
+    'Russell 2000': ['Russell 2000', 'small caps', 'small-cap'], VIX: ['VIX', 'volatility index'],
+    'US 10Y': ['Treasury', 'Treasuries', '10-year', 'bond yields'], Gold: ['gold', 'bullion'], 'WTI crude': ['oil', 'crude', 'OPEC'],
     Bitcoin: ['Bitcoin', 'BTC', 'crypto']
+  };
+  // Other names people type for the market symbols, for the command line only.
+  const CMD_ALIASES = {
+    'S&P 500': ['SPX', 'SPY'], Nasdaq: ['QQQ', 'COMP'], Dow: ['DJIA', 'DIA'], 'Russell 2000': ['RUT', 'IWM'],
+    VIX: ['VIXY'], 'US 10Y': ['TNX', 'treasury'], Gold: ['GLD', 'XAU'], 'WTI crude': ['CL', 'USO', 'oil'], Bitcoin: ['BTC']
   };
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   function newsFor(sym) {
     const words = (NEWS_WORDS[sym] || []).map((w) => new RegExp('(^|[^A-Za-z])' + reEsc(w) + '($|[^A-Za-z])', 'i'));
     if (/^[A-Z]{1,5}$/.test(sym)) words.push(new RegExp('(^|[^A-Za-z])' + sym + '($|[^A-Za-z])'));
-    return news().filter((n) => words.some((re) => re.test(n.title))).slice(0, 6);
+    return news().filter((n) => words.some((re) => re.test(n.title)));
+  }
+  const HEAD_TTL = 10 * 60 * 1000;
+  const headCache = new Map(); // symbol -> { at, items } or { at, err }
+  function loadHeadlines() {
+    const sym = sh.sym;
+    const hit = headCache.get(sym);
+    if (hit && Date.now() - hit.at < HEAD_TTL) { paintHeadlines(); return; }
+    headCache.set(sym, { at: 0, loading: true, items: hit && hit.items });
+    paintHeadlines();
+    if (!RELAY) { headCache.set(sym, { at: Date.now(), err: true }); paintHeadlines(); return; }
+    fetch(RELAY + '/headlines?s=' + encodeURIComponent(sym), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((d) => { headCache.set(sym, { at: Date.now(), items: Array.isArray(d.items) ? d.items : [] }); })
+      .catch(() => { headCache.set(sym, { at: Date.now() - HEAD_TTL + 60 * 1000, err: true, items: hit && hit.items }); })
+      .finally(() => { if (sheet.open && sh.sym === sym) paintHeadlines(); });
+  }
+  function paintHeadlines() {
+    const box = $('#shNewsBody');
+    if (!box) return;
+    const c = headCache.get(sh.sym) || {};
+    const seen = new Set();
+    const list = [];
+    (c.items || []).concat(newsFor(sh.sym)).forEach((n) => {
+      const key = String(n.title).toLowerCase();
+      if (!n || seen.has(n.link) || seen.has(key)) return;
+      seen.add(n.link); seen.add(key);
+      list.push(n);
+    });
+    list.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+    const q = quoteFor(sh.sym);
+    const more = q && /finance\.yahoo\.com\/quote\//.test(q.link || '') ? q.link.replace(/\/?$/, '/news/') : '';
+    const moreLink = more ? ` <a class="mono-link" href="${esc(safeUrl(more))}" target="_blank" rel="noopener noreferrer">More on Yahoo Finance ↗</a>` : '';
+    if (list.length) {
+      box.innerHTML = `<ul>${list.slice(0, 8).map((n) => `<li><a href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span> ${esc(n.title)} <span class="news-age">${esc(ago(n.time))}</span></a></li>`).join('')}</ul>${moreLink ? `<p class="sh-more">${moreLink}</p>` : ''}`;
+    } else if (c.loading) {
+      box.innerHTML = '<p class="sh-empty">Loading headlines…</p>';
+    } else {
+      box.innerHTML = `<p class="sh-empty">${c.err ? 'Headlines are not available right now.' : 'No headlines for ' + esc(sh.sym) + ' in the past week.'}${moreLink}</p>`;
+    }
   }
 
   const known = () => {
@@ -899,6 +945,7 @@
     if (!sheet.open) sheet.showModal();
     $('.sh-close', sheet).focus();
     loadChart();
+    loadHeadlines();
   }
 
   function renderSheet() {
@@ -906,7 +953,6 @@
     const c = coverage[sh.sym];
     const name = q && q.label !== q.symbol ? q.label : '';
     const links = c ? c.links.map((l) => `<button type="button" class="btn btn-sm" data-open="${esc(l.open)}" data-tab="${l.tab || 0}">${esc(l.label)}</button>`).join('') : '';
-    const heads = newsFor(sh.sym);
     $('#sheetIn').innerHTML = `
       <header class="sh-head">
         <div class="sh-id">
@@ -937,9 +983,8 @@
         ${links ? `<div class="sh-links">${links}</div>` : ''}
       </section>` : ''}
       <section class="sh-news" aria-labelledby="shNewsH">
-        <h3 id="shNewsH">In the wire</h3>
-        ${heads.length ? `<ul>${heads.map((n) => `<li><a href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span> ${esc(n.title)} <span class="news-age">${esc(ago(n.time))}</span></a></li>`).join('')}</ul>`
-          : `<p class="sh-empty">Nothing on ${esc(sh.sym)} in the current headlines.</p>`}
+        <h3 id="shNewsH">Headlines</h3>
+        <div id="shNewsBody"></div>
       </section>
       <footer class="sh-foot">
         ${q && q.link ? `<a class="mono-link" href="${esc(safeUrl(q.link))}" target="_blank" rel="noopener noreferrer">Full quote on ${q.live ? 'Coinbase' : 'Yahoo Finance'} ↗</a>` : ''}
@@ -1323,7 +1368,7 @@
     known().forEach((s) => {
       const q = quoteFor(s);
       const c = coverage[s];
-      items.push({ code: s, name: (q && q.label !== q.symbol ? q.label : c ? '' : 'Market') + (c ? (q && q.label !== q.symbol ? ' · ' : '') + c.role : ''), kind: 'Quote', words: NEWS_WORDS[s] || [], run: () => openSheet(s, cmdOpener) });
+      items.push({ code: s, name: (q && q.label !== q.symbol ? q.label : c ? '' : 'Market') + (c ? (q && q.label !== q.symbol ? ' · ' : '') + c.role : ''), kind: 'Quote', words: (NEWS_WORDS[s] || []).concat(CMD_ALIASES[s] || []), run: () => openSheet(s, cmdOpener) });
     });
     projects.forEach((p) => items.push({ code: p.sym, name: p.short, kind: 'Research', words: p.tags, run: () => openProject(p.id, 0, true) }));
     [['DESK', 'Back to the top', 'desk'], ['BOARD', 'Thesis board', 'board'], ['RESEARCH', 'Watchlist and detail', 'research'],

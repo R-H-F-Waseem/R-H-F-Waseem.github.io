@@ -9,6 +9,10 @@
 //              Price history for one symbol from that list (by ticker or label) over 1d, 5d,
 //              1mo, 6mo or 1y, with the day's and the year's range. Kept for 1 minute (1d) to
 //              1 hour (6mo, 1y). Symbols not on the list are refused without asking Yahoo.
+// GET /headlines?s=SYK
+//              Yahoo Finance headlines for one symbol from that list, newest first. An entry's
+//              "news" field can name other symbols to ask for as well (an index's ETF, say), since
+//              Yahoo carries more news for funds than for indexes and futures. Kept for 10 minutes.
 //
 // However many people visit, the upstream sites see one round of requests per period. A source
 // that fails keeps its last good items. Browsers may read the relay only from the site (CORS).
@@ -31,6 +35,8 @@ const FEED_MAX_BYTES = 400000;        // the newest items sit at the top of a fe
 const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const MAX_NEWS = 48;
 const TITLE_LIMIT = 170;
+const HEADLINES_TTL_MS = 10 * 60 * 1000;
+const MAX_HEADLINES = 10;
 
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -329,6 +335,31 @@ async function buildNews(last) {
   return { generated: iso(now), ok, total: feeds.length, items, status };
 }
 
+// ───────────── Headlines for one symbol ─────────────
+// Yahoo's per-symbol feed, filtered with the same skip pattern as the Yahoo entry under "news".
+async function buildHeadlines(entry) {
+  const cfg = await sources();
+  const yahoo = (cfg.news || []).find((f) => /feeds\.finance\.yahoo\.com/.test(f.url || ''));
+  const syms = String(entry.news || entry.symbol).split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4);
+  const url = 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=' + syms.map(encodeURIComponent).join(',') + '&region=US&lang=en-US';
+  const now = Date.now();
+  const items = parseFeed(await fetchFeed(url), 'Yahoo Finance', MAX_HEADLINES, now, yahoo && yahoo.skip);
+  return { symbol: shownSymbol(entry), asked: syms.join(','), generated: iso(now), source: 'Yahoo Finance', items };
+}
+
+const headlineCache = new Map();
+async function headlines(entry) {
+  let c = headlineCache.get(entry.symbol);
+  if (!c) { c = { snap: null, at: 0, pending: null }; headlineCache.set(entry.symbol, c); }
+  if (!c.snap || Date.now() - c.at > HEADLINES_TTL_MS) {
+    c.pending = c.pending || buildHeadlines(entry)
+      .then((s) => { c.snap = s; c.at = Date.now(); })
+      .finally(() => { c.pending = null; });
+    try { await c.pending; } catch (e) { if (!c.snap) throw e; }
+  }
+  return c.snap;
+}
+
 // ───────────── Feed timer ─────────────
 const FEED_WORKFLOW = 'https://api.github.com/repos/R-H-F-Waseem/R-H-F-Waseem.github.io/actions/workflows/feed.yml/dispatches';
 
@@ -396,8 +427,18 @@ export default {
         return json({ error: 'Unavailable right now.' }, 502);
       }
     }
+    if (request.method === 'GET' && url.pathname === '/headlines') {
+      let entry;
+      try { entry = await chartEntry(url.searchParams.get('s')); } catch (e) { return json({ error: 'Unavailable right now.' }, 502); }
+      if (!entry) return json({ error: 'Unknown symbol. Headlines cover the symbols on the quote ribbon.' }, 400);
+      try {
+        return json(await headlines(entry), 200, { 'Cache-Control': 'public, max-age=300' });
+      } catch (e) {
+        return json({ error: 'Unavailable right now.' }, 502);
+      }
+    }
     if (request.method !== 'GET' || !route) {
-      return new Response(JSON.stringify({ error: 'Not found. Try /quotes, /news or /chart?s=SYK&r=1d.' }), { status: 404, headers });
+      return new Response(JSON.stringify({ error: 'Not found. Try /quotes, /news, /chart?s=SYK&r=1d or /headlines?s=SYK.' }), { status: 404, headers });
     }
 
     if (!route.snap || Date.now() - route.at > route.ttl) {
