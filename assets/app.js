@@ -1375,7 +1375,7 @@
   // A ring of today's names hung on the identity card. On a wide card it wraps the lower-left corner at
   // 35°; on a narrow one it lies across the top. The ring is a rigid ellipse: its near side floats over
   // the card and its far side passes behind it, drawn in a layer under the card. Names sit in loose rows,
-  // sized by the day's move; mine are amber. Hover or tap one and it squares up with its price; click and
+  // sized by the day's move; mine are amber. Hover or tap one and it lights up and holds still; click and
   // it opens the quote sheet; drag the ring and it coasts. Nothing here asks the network for anything.
   const hoop = (() => {
     const card = $('#hero');
@@ -1384,7 +1384,7 @@
     const back = $('.hoop-back', card), front = $('.hoop-front', card), sB = $('.hoop-scene', back), sF = $('.hoop-scene', front);
     const SHORT = { 'S&P 500': 'SPX', Nasdaq: 'COMP', Dow: 'DJIA', 'Russell 2000': 'RUT', 'US 10Y': 'US10Y', Gold: 'GOLD', 'WTI crude': 'WTI', Bitcoin: 'BTC' };
     const mine = (sym) => { const c = coverage[sym]; return !!c && (c.group === 'traded' || !!c.anchor); };
-    const M = 90, NT = 160, CRUISE = 26, LIFT = 16;
+    const M = 90, NT = 160, CRUISE = 26, LIFT = 8;
     const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
     const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -1400,7 +1400,7 @@
       trial = localStorage.getItem('hoop') === '1';
     } catch (e) {}
     let G = null, items = [], key = '', builtAt = 0, travel = 0, vel = 0, target = 0, last = 0, raf = 0, seen = true, dragging = false;
-    const cam = { x: 0, y: 0, tx: 0, ty: 0, hover: false };
+    let wob = 0, wobV = 0, spin = 0;   // the ring's tilt about its own length, its rate, and how fast the ring is being turned
 
     // Which hoop this card gets. Wide: round the lower-left corner. Otherwise across the top, two rows when small.
     function shape() {
@@ -1484,7 +1484,6 @@
       it.sig = sig;
       const arrow = it.el.querySelector('.hi-s i');
       arrow.className = p.up ? 'up' : 'down'; arrow.textContent = p.up ? '▲' : '▼';
-      it.el.querySelector('.hi-more').innerHTML = `<b>${esc(p.val)}</b> <span class="${p.up ? 'up' : 'down'}">${esc(p.chg)}</span>`;
       it.el.setAttribute('aria-label', `${p.code}${q.label !== q.symbol ? ' ' + q.label : ''}, ${p.val}, ${p.up ? 'up' : 'down'} ${p.chg.slice(1)} today. Open the quote sheet.`);
     }
 
@@ -1523,7 +1522,7 @@
         const p = parts(q), el = document.createElement('button');
         el.type = 'button'; el.tabIndex = -1; el.className = 'hoop-it' + (mine(q.symbol) ? ' mine' : '');
         el.style.setProperty('--fs', Math.round(S.fs[0] + (S.fs[1] - S.fs[0]) * Math.sqrt(Math.abs(Number(q.pct) || 0) / top)) + 'px');
-        el.innerHTML = `<span class="hi-s">${esc(p.code)}<i></i></span><span class="hi-more"></span><span class="hi-name">${esc(q.label)}</span>`;
+        el.innerHTML = `<span class="hi-s">${esc(p.code)}<i></i></span>`;
         sF.appendChild(el);
         return el;
       };
@@ -1552,7 +1551,7 @@
           let v = mid;
           for (let t = 0; t < 8; t++) { const v1 = Math.min(Wi - x.h, Math.max(0, mid + (rnd() * 2 - 1) * slack)); if (clear(s, v1, x.w, x.h)) { v = v1; break; } }
           placed.push({ sym: x.q.symbol, s, v, w: x.w, h: x.h });
-          const it = { el: make(x.q), sym: x.q.symbol, o: G.c0 + 5 + v + x.h / 2, base: s, off: 0, offTo: null, held: false, lift: 0, liftTo: 0, front: true, isUp: false, wd: x.w, ht: x.h, sig: '' };
+          const it = { el: make(x.q), sym: x.q.symbol, o: G.c0 + 5 + v + x.h / 2, base: s, off: 0, dv: 0, vs: 0, vv: 0, kick: null, mass: 0.55 + rnd() * 0.7, skew: rnd() - 0.5, held: false, lift: 0, liftTo: 0, front: true, isUp: false, wd: x.w, ht: x.h, sig: '' };
           fill(it); items.push(it);
         });
       }
@@ -1569,15 +1568,11 @@
       items.forEach((it) => {
         const s = it.base + it.off + travel, half = it.wd / 2, el = it.el;
         // A rigid plate on the ring: both ends on it, so round a turn it spans the chord.
-        const a = along(it.o, s - half).pos, c = along(it.o, s + half).pos;
+        const o = it.o + it.dv, a = along(o, s - half).pos, c = along(o, s + half).pos;
         const ch = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], T = mul(ch, 1 / Math.hypot(ch[0], ch[1], ch[2]));
-        const N0 = along(it.o, s).N, N = norm(add(N0, mul(T, -dot(N0, T)))), lift = it.lift, facing = N[2];
+        const N0 = along(o, s).N, N = norm(add(N0, mul(T, -dot(N0, T)))), lift = it.lift, facing = N[2];
         const pos = add(mul(add(a, c), 0.5), mul(N, 2 + LIFT * lift));
-        if (lift > 0.001) {                             // surfacing: the plate turns out of the ring to face the reader
-          const e = lift * lift * (3 - 2 * lift), Tb = norm(add(mul(T, 1 - e), [-e, 0, 0]));
-          let Nb = norm(add(mul(N, 1 - e), [0, 0, e])); Nb = norm(add(Nb, mul(Tb, -dot(Nb, Tb))));
-          el.style.transform = m3(pos, Tb, Nb, it.isUp ? it.pw : it.wd, it.isUp ? it.ph : it.ht, 1 + 0.1 * lift);
-        } else el.style.transform = m3(pos, T, N, it.wd, it.ht, 1);
+        el.style.transform = m3(pos, T, N, it.wd, it.ht, 1 + 0.06 * lift);   // surfaced: a touch nearer and larger, still lying in the ring
         el.style.opacity = facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.4 * -facing).toFixed(3);
         const inFront = pos[2] >= 0;
         if (inFront !== it.front) { (inFront ? sF : sB).appendChild(el); it.front = inFront; }
@@ -1587,13 +1582,22 @@
       });
     }
 
-    // The viewpoint follows the pointer a little; left alone, it drifts.
+    // The viewpoint drifts a very little, so the ring never looks frozen. It does not follow the pointer.
     function aim(t) {
       if (!G) return;
-      if (!cam.hover && !still.matches) { cam.tx = Math.sin(t / 2600) * 170; cam.ty = Math.cos(t / 3400) * 70; }
-      cam.x += (cam.tx - cam.x) * 0.08; cam.y += (cam.ty - cam.y) * 0.08;
-      const o = `${(M + Math.min(G.w * 0.3, 360) + cam.x).toFixed(1)}px ${(M + G.h * 0.72 + cam.y).toFixed(1)}px`;
+      const sway = still.matches ? 0 : 1;
+      const o = `${(M + Math.min(G.w * 0.3, 360) + Math.sin(t / 3100) * 46 * sway).toFixed(1)}px ${(M + G.h * 0.72 + Math.cos(t / 4300) * 20 * sway).toFixed(1)}px`;
       back.style.perspectiveOrigin = o; front.style.perspectiveOrigin = o;
+    }
+    // Weight: turning the ring faster than it cruises tips it about its own length, like a hoop spun on a finger.
+    // The tilt is on a loose spring, so after a tug or a throw it rocks a few times and settles.
+    function rock(dt) {
+      if (still.matches) { wob = wobV = 0; return; }
+      const want = Math.max(-1, Math.min(1, (spin - target) / 1100)) * 0.07;
+      wobV += ((want - wob) * 90 - wobV * 3.4) * dt; wob += wobV * dt;
+      const c = add(mul(G.n, G.c0 + G.W / 2), mul(G.d, G.uc)), cx = (c[0] + M).toFixed(1), cy = (c[1] + M).toFixed(1);
+      const tf = Math.abs(wob) < 0.0005 && Math.abs(wobV) < 0.002 ? '' : `translate3d(${cx}px,${cy}px,0) rotate3d(${G.d[0].toFixed(4)},${G.d[1].toFixed(4)},0,${wob.toFixed(4)}rad) translate3d(${-cx}px,${-cy}px,0)`;
+      if (tf !== rock.last) { rock.last = tf; sB.style.transform = tf; sF.style.transform = tf; }
     }
 
     function frame(t) {
@@ -1601,21 +1605,21 @@
       const dt = Math.min(0.05, (t - (last || t)) / 1000);
       last = t;
       let moved = 0;
-      if (!dragging) { vel += (target - vel) * Math.min(1, dt * 2.2); moved = vel * dt; travel += moved; }
+      if (!dragging) { vel += (target - vel) * Math.min(1, dt * 2.2); moved = vel * dt; travel += moved; spin = vel; }
+      else { const now = performance.now(); samples = samples.filter((p) => now - p[0] < 90); spin = samples.reduce((a, p) => a + p[1], 0) / 0.09; }
       items.forEach((it) => {
-        if (it.held) it.off -= moved;                   // a surfaced name stays put while the ring turns under it
-        if (it.offTo != null) { it.off += (it.offTo - it.off) * Math.min(1, dt * 3.5); if (Math.abs(it.offTo - it.off) < 0.3) { it.off = it.offTo; it.offTo = null; } }
+        if (it.held) { it.off -= moved; it.vs = it.vv = 0; }   // a surfaced name stays put while the ring turns under it
         it.lift += (it.liftTo - it.lift) * Math.min(1, dt * 9);
         const up = it.lift > 0.45;
-        if (up !== it.isUp) { it.isUp = up; it.el.classList.toggle('up', up); it.pw = it.el.offsetWidth; it.ph = it.el.offsetHeight; }
+        if (up !== it.isUp) { it.isUp = up; it.el.classList.toggle('up', up); }
       });
-      aim(t); paint(); schedule();
+      shake(dt); jostle(dt); aim(t); rock(dt); paint(); schedule();
     }
     // The loop runs only while there is something to move and the hero can be seen.
     function schedule() {
       if (raf || !G || !seen || document.hidden) return;
-      const busy = items.some((it) => it.offTo != null || Math.abs(it.lift - it.liftTo) > 0.01);
-      if (still.matches && !dragging && !busy && Math.abs(vel) < 0.05 && Math.abs(cam.tx - cam.x) < 0.2 && Math.abs(cam.ty - cam.y) < 0.2) { last = 0; return; }
+      const busy = items.some((it) => loose(it) || Math.abs(it.lift - it.liftTo) > 0.01);
+      if (still.matches && !dragging && !busy && Math.abs(vel) < 0.05) { last = 0; return; }
       raf = requestAnimationFrame(frame);
     }
     let keyOn = false;
@@ -1626,12 +1630,14 @@
     function surface(it) {
       if (!it || it.held) return;
       items.forEach((o) => { if (o.held) sink(o); });
-      it.held = true; it.offTo = null; it.liftTo = 1; schedule();
+      it.held = true; it.heldAt = performance.now(); it.kick = null; it.liftTo = 1; schedule();
     }
     function sink(it) {
       if (!it || !it.held) return;
       it.held = false; it.liftTo = 0;
-      it.off = ((it.off + G.L / 2) % G.L + G.L) % G.L - G.L / 2; it.offTo = 0;    // it swims back to its own gap
+      it.off = ((it.off + G.L / 2) % G.L + G.L) % G.L - G.L / 2;                  // from here its spring swims it back to its own gap
+      if (it.kick && !still.matches) { it.vs = it.kick[0]; it.vv = it.kick[1]; }
+      it.kick = null;
       schedule();
     }
     let sinkT = 0;
@@ -1643,16 +1649,76 @@
     card.addEventListener('pointerout', (e) => {
       const it = itemOf(e.target);
       if (!it || itemOf(e.relatedTarget) === it || dragging) return;
+      // The name follows the way the pointer left: its speed over the last moment, turned into the ring's own
+      // directions (along it and across it), and kept gentle.
+      const t = performance.now(), tr = trail.filter((q) => t - q[0] < 90);
+      // Only a name the pointer rested on is thrown; ones it merely crossed on the way stay put.
+      if (it.held && tr.length && t - it.heldAt > 220) {
+        const dt = Math.max(16, t - tr[0][0]) / 1000, vx = (e.clientX - tr[0][1]) / dt, vy = (e.clientY - tr[0][2]) / dt;
+        const lim = (v) => Math.max(-520, Math.min(520, v * 0.4));
+        it.kick = [lim(-(vx * G.d[0] + vy * G.d[1])), lim(vx * G.n[0] + vy * G.n[1])];
+      }
       clearTimeout(sinkT); sinkT = setTimeout(() => sink(it), 120);
     });
+    let trail = [];
     card.addEventListener('pointermove', (e) => {
-      if (!G || e.pointerType === 'touch') return;
-      const b = card.getBoundingClientRect();
-      cam.hover = true; cam.tx = Math.max(-120, ((e.clientX - b.left) / b.width - 0.3) * 520); cam.ty = Math.max(-50, ((e.clientY - b.top) / b.height - 0.7) * 280);
-      schedule();
+      if (e.pointerType === 'touch' || !itemOf(e.target)) { trail = []; return; }
+      const t = performance.now(); trail.push([t, e.clientX, e.clientY]); if (trail.length > 12) trail.shift();
     });
-    card.addEventListener('pointerleave', () => { cam.hover = false; schedule(); });
 
+    // Spin the ring and the names are slow to follow: each is thrown back against the turn by the ring's change
+    // of speed, by its own amount, and a little sideways. A light turn barely stirs them; a hard throw sends
+    // them into each other.
+    let spun = 0;
+    function shake(dt) {
+      const was = spun;
+      spun += (spin - spun) * Math.min(1, dt * 18);
+      const jolt = spun - was;
+      if (still.matches || Math.abs(jolt) < 2.5) return;
+      items.forEach((it) => {
+        if (it.held) return;
+        it.vs = Math.max(-760, Math.min(760, it.vs - jolt * 0.5 * it.mass));
+        it.vv = Math.max(-420, Math.min(420, it.vv + jolt * 0.42 * it.skew));
+      });
+    }
+
+    // Names have a little weight. Each sits on a soft spring to its own place on the ring. One that is set
+    // moving can knock into its neighbours and pass some of its speed on; everything loses speed as it goes,
+    // and the springs bring every name home.
+    const loose = (it) => !it.held && (Math.abs(it.vs) > 1.5 || Math.abs(it.vv) > 1.5 || Math.abs(it.off) > 0.4 || Math.abs(it.dv) > 0.4);
+    function jostle(dt) {
+      const live = items.filter(loose);
+      if (!live.length) return;
+      const lo = G.c0 + 5, hi = G.c0 + G.W - 5;
+      live.forEach((it) => {
+        it.vs += (-16 * it.off - 3.6 * it.vs) * dt; it.vv += (-16 * it.dv - 3.6 * it.vv) * dt;
+        it.off += it.vs * dt; it.dv += it.vv * dt;
+        const top = lo + it.ht / 2 - it.o, bot = hi - it.ht / 2 - it.o;        // the band's edges turn it back
+        if (it.dv < top) { it.dv = top; it.vv = Math.abs(it.vv) * 0.5; } else if (it.dv > bot) { it.dv = bot; it.vv = -Math.abs(it.vv) * 0.5; }
+        if (!loose(it)) { it.off = it.dv = it.vs = it.vv = 0; }
+      });
+      // Knocks. Only names near their own place take part, so one swimming home from far off passes through.
+      live.forEach((a) => {
+        if (Math.abs(a.off) > 140) return;
+        items.forEach((b) => {
+          if (b === a || b.held || Math.abs(b.off) > 140) return;
+          let dx = (b.base + b.off) - (a.base + a.off); dx = ((dx + G.L / 2) % G.L + G.L) % G.L - G.L / 2;
+          const dy = (b.o + b.dv) - (a.o + a.dv), px = (a.wd + b.wd) / 2 - 3 - Math.abs(dx), py = (a.ht + b.ht) / 2 - 3 - Math.abs(dy);
+          if (px <= 0 || py <= 0) return;
+          if (px < py) {                                 // they meet end to end: part them and swap speed along the ring
+            const sg = dx >= 0 ? 1 : -1;
+            if (a.off * sg < -1 && b.off * sg > 1) return;   // each is on the wrong side of the other: let them cross to get home
+            a.off -= sg * px / 2; b.off += sg * px / 2;
+            if ((a.vs - b.vs) * sg > 0) { const t = a.vs; a.vs = b.vs * 0.72; b.vs = t * 0.72; }
+          } else {                                       // one above the other: the same, across the ring
+            const sg = dy >= 0 ? 1 : -1;
+            if (a.dv * sg < -1 && b.dv * sg > 1) return;
+            a.dv -= sg * py / 2; b.dv += sg * py / 2;
+            if ((a.vv - b.vv) * sg > 0) { const t = a.vv; a.vv = b.vv * 0.72; b.vv = t * 0.72; }
+          }
+        });
+      });
+    }
     // Grab: tug the ring either way along its length; let go and it coasts back to its own speed.
     let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [];
     card.addEventListener('pointerdown', (e) => {
@@ -1683,6 +1749,7 @@
       } else if (samples.length) {
         const span = Math.max(16, performance.now() - samples[0][0]);
         vel = Math.max(-1400, Math.min(1400, samples.reduce((a, p) => a + p[1], 0) / span * 1000));
+        if (!still.matches) wobV += vel / 1400 * 1.1;        // letting go knocks it, and it rocks back
       }
       schedule();
     };
