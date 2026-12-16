@@ -176,6 +176,22 @@ card is 1022 x 223 at x 28; text starts at x 55; the thesis board starts at y 37
 `stills-direction-e-page.png` shows the hoop in that frame. The hoop needs 128 px above the card
 (live: 14) and the card grows to 307 px, so the thesis board moves down about 200 px.
 
+## Eighth pass: layout change, the name as a masthead
+
+The owner agreed the previous layout wasted space and asked for the hoop to hang on the card
+with a solid presence, with a mocked-up layout change. `stills-direction-e-page.png`.
+
+- **The card hangs lower** (about 125 px under the nav's 14 px gap) so the hoop wraps its
+  top-left corner and spans nearly the card's full height: it crosses the left edge mid-card
+  and the top edge about 150 to 470 px along.
+- **The name leaves the card** and sits in the space above it, beside the hoop, as a masthead
+  (3.9rem). The card keeps the eyebrow, lede and buttons in the column to the right of the hoop.
+- **The account summary runs the full height** of the row beside both.
+- Hoop at 17 degrees, 96 px wide. Card 197 px tall (live: 223). The thesis board starts about
+  100 px lower than on the live page (the earlier layout cost about 200).
+- Names are now placed at their true positions as each row fills, so the same symbol no longer
+  ends up stacked above itself.
+
 ## Known weak spots and open questions
 
 - A surfaced plate near the top-right end of the band can overlap the eyebrow line.
