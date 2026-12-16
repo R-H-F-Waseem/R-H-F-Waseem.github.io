@@ -359,6 +359,46 @@ h1 {
 .hoop-grip.drag { cursor: grabbing; }
 .hoop-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
+/* The line drawn while a picked-up name is pulled back. */
+.hoop-sling { position: absolute; z-index: 6; height: 0; border-top: 1.5px dashed var(--accent); transform-origin: 0 0; pointer-events: none; opacity: 0.8; }
+
+/* The readout: the session clock at rest, something from the research now and then, a name's day on hover.
+   In the corner layout it fills the card's top-left corner and its lines shorten downwards to follow the hoop. */
+.hoop-read { position: absolute; left: 20px; top: 15px; z-index: 4; font-family: var(--f-mono); pointer-events: none; }
+.hoop-read[hidden] { display: none; }
+.hoop-read.flick { animation: hoop-flick 0.34s linear; }
+@keyframes hoop-flick { 0% { opacity: 1; } 12% { opacity: 0.12; transform: translateX(2px) skewX(-9deg); } 24% { opacity: 0.8; transform: none; } 38% { opacity: 0.04; transform: translateX(-3px); }
+  58% { opacity: 0.7; transform: none; } 72% { opacity: 0.28; } 100% { opacity: 1; } }
+.hr-k { font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); }
+.hr-k.mine, .hr-big.mine { color: var(--accent); }
+.hr-dot { color: var(--faint); } .hr-dot.open { color: var(--up); } .hr-dot.pre, .hr-dot.after { color: var(--accent); }
+.hr-big { font-family: var(--f-cond); font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: 0.03em; color: var(--text); }
+.hr-time { font-family: var(--f-mono); font-weight: 500; font-size: 29px; margin-top: 5px; }
+.hr-time span { font-size: 15px; color: var(--muted); } .hr-time small { font-size: 12px; color: var(--muted); margin-left: 6px; }
+.hr-px { font-size: 15px; color: var(--text); margin-left: 8px; } .hr-px2 { font-size: 15px; color: var(--text); margin-top: 5px; }
+.hr-chg { font-size: 13px; font-weight: 500; margin-left: 8px; }
+.hr-sub { font-family: var(--f-sans); font-size: 12px; color: var(--muted); margin-top: 3px; max-width: 160px; }
+.hr-sub b { font-family: var(--f-mono); font-weight: 500; color: var(--text); }
+.hr-t { font-family: var(--f-cond); font-weight: 700; font-size: 20px; line-height: 1.12; color: var(--text); margin-top: 4px; max-width: 170px; }
+.hr-go { pointer-events: auto; margin-top: 6px; padding: 0; border: 0; background: none; cursor: pointer; font-family: var(--f-cond); font-weight: 600; font-size: 12.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.hr-go:hover { text-decoration: underline; }
+.hr-bar { position: relative; width: 124px; height: 4px; border-radius: 2px; background: var(--line-strong); margin-top: 11px; }
+.hr-bar u { position: absolute; left: 0; top: 0; height: 4px; border-radius: 2px; background: var(--up); }
+.hr-bar b { position: absolute; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--text); border: 2px solid var(--panel); box-sizing: content-box; }
+.hr-bar i { position: absolute; top: -4px; width: 2px; height: 12px; background: var(--accent); }
+.hr-bar em { position: absolute; top: -19px; font-style: normal; font-size: 10px; color: var(--accent); transform: translateX(-50%); white-space: nowrap; }
+.hr-gauge .hr-bar { margin-top: 24px; } .hr-gauge .hr-bar u { display: none; }
+.hr-ends { display: flex; justify-content: space-between; width: 124px; margin-top: 6px; font-size: 9px; }
+.hr-line { display: block; width: 104px; height: 30px; margin-top: 7px; overflow: visible; }
+.hr-line line { stroke: var(--line-strong); stroke-dasharray: 2 3; }
+.hr-line polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.hoop-read .up { color: var(--up); } .hoop-read .down { color: var(--down); }
+/* Across the top of a narrower card, the readout is a strip above the text: headline left, detail right. */
+.intro:not(.hoop-corner) .hoop-read { position: static; display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; min-height: 98px;
+  padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.intro:not(.hoop-corner) .hoop-read[hidden] { display: none; }
+.intro:not(.hoop-corner) .hr-b { flex: none; }
+
 /* With the hoop round the card's lower-left corner (wide screens): the card hangs lower and steps in, the name
    sits on the card's top edge, and there is room under the hero for the hoop's lower tip. */
 .intro.hoop-corner { margin-bottom: 48px; }
@@ -914,6 +954,7 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hoop-read.flick { animation: none; }
   html { scroll-behavior: auto; }
   .rtrack { animation: none; }
   .ribbon-mini { transition: none; }
