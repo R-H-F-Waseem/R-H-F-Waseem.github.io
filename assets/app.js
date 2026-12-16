@@ -276,6 +276,7 @@
   function paintLive() {
     if (!dirty.size) return;
     const syms = Array.from(dirty);
+    const went = {};
     dirty.clear();
     syms.forEach((sym) => {
       const q = quotes().find((x) => x.symbol === sym);
@@ -284,6 +285,7 @@
       const price = shownPrice(q);
       const moved = painted[sym] == null ? '' : price > painted[sym] ? 'flash-up' : price < painted[sym] ? 'flash-down' : '';
       painted[sym] = price;
+      if (moved) went[sym] = moved;
       $$('.tick[data-q="' + CSS.escape(sym) + '"]').forEach((el) => {
         if (q.live && !el.classList.contains('is-live')) {
           el.classList.add('is-live');
@@ -309,7 +311,7 @@
     });
     if (syms.includes('SYK') && redrawCharts) redrawCharts();
     syncStale();
-    renderBoard();
+    renderBoard(went);
     if (sheet.open && syms.includes(sh.sym)) {
       paintSheetQuote();
       if (sh.range === '1d' && sh.hover < 0) drawSheetChart();
@@ -1325,7 +1327,15 @@
   // moved. They are rebuilt only when the set of symbols changes.
   let boardKey = '';
   const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
-  function renderBoard() {
+  // A number that changes rolls only the digits that changed, upward for a rise and downward for a fall.
+  // With reduced motion, or when the text changes length, it is simply replaced.
+  function rollText(el, v, up) {
+    if (!el || el.textContent === v) return;
+    const old = el.textContent;
+    if (still.matches || !old || old.length !== v.length) { el.textContent = v; return; }
+    el.innerHTML = Array.from(v).map((ch, i) => (ch !== old[i] && /\d/.test(ch) ? `<span class="roll-${up ? 'up' : 'down'}">${ch}</span>` : esc(ch))).join('');
+  }
+  function renderBoard(went) {
     const host = $('#boardBody');
     const markets = quotes().filter((q) => q.label === q.symbol).map((q) => q.symbol);
     const groups = BOARD.map((b) => [b, b.key === 'markets' ? markets : Object.keys(coverage).filter((s) => coverage[s].group === b.key)]).filter((g) => g[1].length);
@@ -1341,8 +1351,15 @@
         const t = tileState(el.dataset.sheet);
         if (el.getAttribute('style') !== t.heat) el.setAttribute('style', t.heat);
         if (el.getAttribute('aria-label') !== t.label) el.setAttribute('aria-label', t.label);
-        setText(el.querySelector('.tile-chg'), t.chg);
-        setText(el.querySelector('.tile-px'), t.px);
+        const dir = went && went[el.dataset.sheet];
+        if (dir) {
+          rollText(el.querySelector('.tile-chg'), t.chg, dir === 'flash-up');
+          rollText(el.querySelector('.tile-px'), t.px, dir === 'flash-up');
+          if (!still.matches) { el.classList.remove('flash-up', 'flash-down'); void el.offsetWidth; el.classList.add(dir); }
+        } else {
+          setText(el.querySelector('.tile-chg'), t.chg);
+          setText(el.querySelector('.tile-px'), t.px);
+        }
         setText(el.querySelector('.tile-thesis'), t.thesis);
       });
     }
