@@ -1426,13 +1426,13 @@
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const norm = (a) => mul(a, 1 / Math.hypot(a[0], a[1], a[2]));
     const narrow = window.matchMedia('(max-width: 900px)');
-    // On trial: the hoop shows only for a browser that has opened the page with ?hoop=1 (remembered; ?hoop=0 turns
-    // it off again). Everyone else gets the hero as it was.
-    let trial = false;
+    // On for everyone. Opening the page with ?hoop=0 turns it off for that browser (remembered) and gives the hero
+    // as it was before the hoop; ?hoop=1 turns it back on.
+    let trial = true;
     try {
       const want = new URLSearchParams(location.search).get('hoop');
-      if (want === '1') localStorage.setItem('hoop', '1'); else if (want === '0') localStorage.removeItem('hoop');
-      trial = localStorage.getItem('hoop') === '1';
+      if (want === '0') localStorage.setItem('hoop', '0'); else if (want === '1') localStorage.removeItem('hoop');
+      trial = localStorage.getItem('hoop') !== '0';
     } catch (e) {}
     let G = null, items = [], key = '', builtAt = 0, travel = 0, vel = 0, target = 0, last = 0, raf = 0, seen = true, dragging = false;
     let spin = 0, panels = [];         // how fast the ring is being turned, and its panels
