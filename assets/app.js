@@ -1323,6 +1323,7 @@
       <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(t.chg)}</span></span>
       <span class="tile-px">${esc(t.px)}</span>
       ${t.thesis ? `<span class="tile-thesis">${esc(t.thesis)}</span>` : ''}
+      ${hoop.trial ? '<svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline pathLength="1"/></svg>' : ''}
     </button>`;
   }
   // The tiles are built once; after that, a price change only rewrites the text and colour that
@@ -1369,7 +1370,41 @@
     const meta = list.length ? '<span class="bm-scale">Day change, full colour at ±' + HEAT_FULL + '% · </span>' + esc(stamp(list.map((q) => q.time).sort().pop())) : 'Prices not available right now';
     const metaEl = $('#boardMeta');
     if (metaEl.innerHTML !== meta) metaEl.innerHTML = meta;
+    drawSparks();
   }
+
+  // Each tile's day as a small line: one request to the relay's /spark draws them all. Asked for when the board
+  // first comes into view, then every five minutes while the market is open and the page is showing.
+  let sparks = null, sparkAt = 0, sparkBusy = false;
+  function drawSparks() {
+    if (!sparks) return;
+    $$('#boardBody .tile-spark').forEach((svg) => {
+      const d = sparks[svg.closest('.tile').dataset.sheet];
+      if (!d || !d.points || d.points.length < 2) return;
+      const stamp = d.points.length + ':' + d.points[d.points.length - 1].join(',');
+      if (svg.dataset.at === stamp) return;
+      const ys = d.points.map((q) => q[1]), base = d.base || ys[0], lo = Math.min(base, ...ys), hi = Math.max(base, ...ys), Y = (v) => (22 - (v - lo) / (hi - lo || 1) * 20).toFixed(1);
+      const span = d.session && d.session.end > d.session.start ? [d.session.start, d.session.end] : [d.points[0][0], d.points[d.points.length - 1][0]];
+      const X = (t) => (Math.max(0, Math.min(1, (t - span[0]) / (span[1] - span[0] || 1))) * 100).toFixed(1);
+      const ln = svg.querySelector('line'), pl = svg.querySelector('polyline');
+      ln.setAttribute('x1', 0); ln.setAttribute('x2', 100); ln.setAttribute('y1', Y(base)); ln.setAttribute('y2', Y(base));
+      pl.setAttribute('points', d.points.map((q) => X(q[0]) + ',' + Y(q[1])).join(' '));
+      if (!svg.dataset.at && !still.matches) svg.classList.add('draw');   // the first time, the line draws itself in
+      svg.dataset.at = stamp;
+    });
+  }
+  function loadSparks() {
+    if (!RELAY || !hoop.trial || sparkBusy || document.hidden) return;
+    if (sparks && (Date.now() - sparkAt < 5 * 60 * 1000 || $('#session').dataset.state !== 'open')) return;
+    sparkBusy = true;
+    fetch(RELAY + '/spark', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((d) => { if (d && d.items) { sparks = d.items; sparkAt = Date.now(); drawSparks(); } })
+      .catch(() => {})
+      .finally(() => { sparkBusy = false; });
+  }
+  if ('IntersectionObserver' in window) new IntersectionObserver((en) => { if (en[0].isIntersecting) loadSparks(); }).observe($('#boardBody'));
+  setInterval(() => { const b = $('#boardBody').getBoundingClientRect(); if (b.bottom > 0 && b.top < window.innerHeight) loadSparks(); }, 60 * 1000);
 
   // ───────────────────────── Hero hoop ─────────────────────────
   // A ring of today's names hung on the identity card. On a wide card it wraps the lower-left corner at
@@ -1967,7 +2002,7 @@
       const k = quotes().filter((q) => Number(q.price) > 0).map((q) => q.symbol).join(',');
       if (k !== key) { key = k; build(); } else { items.forEach(fill); readSync(); }
     }
-    return { sync };
+    return { sync, trial };
   })();
 
   // ───────────────────────── Command line ─────────────────────────
