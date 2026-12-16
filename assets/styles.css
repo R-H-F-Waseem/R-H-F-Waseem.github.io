@@ -716,13 +716,22 @@ html:has(dialog[open]) { overflow: hidden; }
 .bg-traded .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bg-markets .tiles { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); }
 .tile {
-  display: grid; gap: 1px; align-content: start; min-width: 0; padding: 8px 10px 9px; text-align: left; cursor: pointer;
+  position: relative; display: grid; gap: 1px; align-content: start; min-width: 0; padding: 8px 10px 9px; text-align: left; cursor: pointer;
   background: color-mix(in srgb, var(--heat-c, var(--panel-2)) var(--heat, 0%), var(--panel-2));
   border: 1px solid var(--line); border-radius: 4px; font-family: var(--f-mono);
   transition: border-color 0.15s;
 }
 .tile:hover { border-color: var(--text); }
 .tile.has-read { border-top: 2px solid var(--accent); }
+/* A tile whose price just moved: a wash of green or red that fades, and the changed digits roll in. */
+.tile.flash-up::after, .tile.flash-down::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: tile-flash 0.9s ease-out forwards; }
+.tile.flash-up::after { background: var(--up); }
+.tile.flash-down::after { background: var(--down); }
+@keyframes tile-flash { from { opacity: 0.3; } to { opacity: 0; } }
+.roll-up, .roll-down { display: inline-block; animation: roll-up 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.roll-down { animation-name: roll-down; }
+@keyframes roll-up { from { transform: translateY(70%); opacity: 0; } }
+@keyframes roll-down { from { transform: translateY(-70%); opacity: 0; } }
 .tile-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .tile-sym { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-chg { font-size: 12px; font-weight: 600; white-space: nowrap; }
