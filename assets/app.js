@@ -188,22 +188,18 @@
   function renderQuotes() {
     const live = quotes();
     let rows;
-    let mini;
     if (live.length) {
       const src = feed.quotes.source;
       const markets = live.filter((q) => q.label === q.symbol).map((q) => quoteTick(q, src));
       const stocks = live.filter((q) => q.label !== q.symbol).map((q) => quoteTick(q, src));
       const desk = TAPE.map((t) => deskTick(t, true));
-      rows = markets.length && stocks.length ? [markets, stocks, desk] : deal(live.map((q) => quoteTick(q, src)).concat(desk));
-      mini = live.map((q) => quoteTick(q, src)).concat(desk);
+      // Markets go last: that is the row left pinned at the top once the page scrolls.
+      rows = markets.length && stocks.length ? [desk, stocks, markets] : deal(live.map((q) => quoteTick(q, src)).concat(desk));
     } else {
       rows = deal(TAPE.map((t) => deskTick(t, false)));
       setTag('quoteTag', 'Desk', 'From my reports', 'Every figure here comes from the reports and models below.');
-      setTag('miniTag', 'Desk', 'From my reports', 'Every figure here comes from the reports and models below.');
-      mini = TAPE.map((t) => deskTick(t, false));
     }
     fillRibbon('quoteRibbon', rows, [34, 41, 29]);
-    fillRow($('#miniRibbon .rtrack'), mini, 45);
     syncStale();
     renderBoard();
     hoop.sync();
@@ -225,8 +221,8 @@
       : near
         ? 'Quotes from ' + feed.quotes.source + (open ? ', refreshed every 20 seconds; futures and some indexes are delayed 10 to 15 minutes by the exchange.' : '. Outside market hours, stocks marked Pre or After show their latest pre-market or after-hours trade; the rest show their last price.') + ' Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.'
         : 'Quotes from ' + feed.quotes.source + ', delayed and refreshed on a schedule. Bitcoin is live from Coinbase. Items marked Desk are figures from my own reports.';
-    ['quoteTag', 'miniTag'].forEach((id) => setTag(id, head, stamp(latest), why));
-    ['#quoteRibbon', '#miniRibbon'].forEach((sel) => $(sel).classList.toggle('is-stale', stale));
+    setTag('quoteTag', head, stamp(latest), why);
+    $('#quoteRibbon').classList.toggle('is-stale', stale);
   }
 
   // ───────────────────────── Live crypto (Coinbase) ─────────────────────────
@@ -473,28 +469,30 @@
       .catch(() => { /* the page works without the feed */ });
   }
 
-  // The one-line quotes take over once the three-row ribbon has scrolled away. The headlines along the
-  // foot mirror it, tied to the scroll rather than a timer: they slide down by as much as the quotes
-  // have scrolled up, until only their first row shows. Small or short screens are left alone: there
-  // the headlines scroll with the page.
-  const miniBar = $('#miniRibbon'), newsBar = $('#newsRibbon'), laterRows = [...newsBar.querySelectorAll('.rrow')].slice(1);
+  // Both ribbons shrink to one row as the page scrolls, tied to the scroll rather than a timer. The
+  // quotes scroll up with the page until their last row is pinned at the top (CSS, position: sticky);
+  // the headlines along the foot slide down by the same distance until only their first row shows.
+  // Each label slides into the row that stays. Small or short screens are left alone: there both
+  // ribbons scroll with the page.
+  const quoteBar = $('#quoteRibbon'), newsBar = $('#newsRibbon');
+  const quoteHidden = [...quoteBar.querySelectorAll('.rrow')].slice(0, 2), newsHidden = [...newsBar.querySelectorAll('.rrow')].slice(1);
   const cramped = window.matchMedia('(max-width: 760px), (max-height: 560px)');
-  let newsShift = -1;
-  function syncMini() {
-    const gone = on.quotes && $('#quoteRibbon').getBoundingClientRect().bottom <= miniBar.offsetHeight;
-    miniBar.classList.toggle('on', gone);
-    miniBar.inert = !gone;
-    // A keyboard user reading the three rows keeps them until they tab away.
-    const free = on.news && !cramped.matches && !newsBar.querySelector(':focus-visible');
-    const travel = newsBar.offsetHeight - laterRows[0].offsetTop;
+  const shift = { quotes: -1, news: -1 };
+  function shrink(name, bar, hidden, travel) {
+    // A keyboard user reading the headlines keeps all three rows until they tab away.
+    const free = on[name] && !cramped.matches && !(name === 'news' && bar.querySelector(':focus-visible'));
     const p = free && travel > 0 ? Math.min(1, Math.max(0, window.scrollY / travel)) : 0;
-    if (p === newsShift) return;
-    newsShift = p;
-    newsBar.style.setProperty('--np', p.toFixed(3));
+    if (p === shift[name]) return;
+    shift[name] = p;
+    bar.style.setProperty('--np', p.toFixed(3));
     const tuck = p === 1;
-    if (tuck === document.documentElement.classList.contains('news-tucked')) return;
-    document.documentElement.classList.toggle('news-tucked', tuck);
-    laterRows.forEach((r) => { r.inert = tuck; });
+    if (tuck === document.documentElement.classList.contains(name + '-tucked')) return;
+    document.documentElement.classList.toggle(name + '-tucked', tuck);
+    hidden.forEach((r) => { r.inert = tuck; });
+  }
+  function syncMini() {
+    shrink('quotes', quoteBar, quoteHidden, quoteHidden[1].offsetTop + quoteHidden[1].offsetHeight + 1);
+    shrink('news', newsBar, newsHidden, newsBar.offsetHeight - newsHidden[0].offsetTop);
   }
   window.addEventListener('scroll', syncMini, { passive: true });
   newsBar.addEventListener('focusout', () => setTimeout(syncMini));
