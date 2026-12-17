@@ -423,24 +423,28 @@
     }
   });
 
+  // The three-row ribbon and its one-line twin carry the same tag.
+  const setNewsTag = (head, sub, title) => ['newsTag', 'newsMiniTag'].forEach((id) => setTag(id, head, sub, title));
+
   function renderNews() {
     const list = news();
-    let rows;
+    let items;
     if (list.length) {
-      rows = deal(list.map((n) => `<a class="tick news" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span><span class="news-hl">${esc(n.title)}</span><span class="news-age">${esc(ago(n.time))}</span></a>`));
+      items = list.map((n) => `<a class="tick news" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span><span class="news-hl">${esc(n.title)}</span><span class="news-age">${esc(ago(n.time))}</span></a>`);
       syncNewsTag();
     } else {
-      rows = deal(WIRE.map((w) => `<button type="button" class="tick news" data-open="${esc(w.id)}" data-tab="${w.tab}"><span class="news-src">${esc(w.sym || byId[w.id].sym)}</span><span class="news-hl">${esc(w.hl)}</span><span class="news-age">${esc(w.when)}</span></button>`));
-      setTag('newsTag', 'Desk notes', 'My own headlines', 'The news feed is not available right now. These are my own headlines about the work below.');
+      items = WIRE.map((w) => `<button type="button" class="tick news" data-open="${esc(w.id)}" data-tab="${w.tab}"><span class="news-src">${esc(w.sym || byId[w.id].sym)}</span><span class="news-hl">${esc(w.hl)}</span><span class="news-age">${esc(w.when)}</span></button>`);
+      setNewsTag('Desk notes', 'My own headlines', 'The news feed is not available right now. These are my own headlines about the work below.');
     }
-    fillRibbon('newsRibbon', rows, [58, 47, 66]);
+    fillRibbon('newsRibbon', deal(items), [58, 47, 66]);
+    fillRow($('#newsMini .rtrack'), items, 52);
   }
 
   // The tag's time follows the newest source even when the headlines themselves are unchanged.
   function syncNewsTag() {
     const list = news();
     if (!list.length) return;
-    setTag('newsTag', 'Newswire', stamp(newsSrc().generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
+    setNewsTag('Newswire', stamp(newsSrc().generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
   }
 
   function renderNotes() {
@@ -473,14 +477,27 @@
       .catch(() => { /* the page works without the feed */ });
   }
 
-  // The one-line quotes slide in once the three-row ribbon has scrolled away.
-  const miniBar = $('#miniRibbon');
+  // The one-line quotes slide in once the three-row ribbon has scrolled away. At the same point the
+  // headlines along the foot shrink to one line too, so the rest of the page reads without them.
+  // Small or short screens are left alone: there the headlines scroll with the page.
+  const miniBar = $('#miniRibbon'), newsBar = $('#newsRibbon'), newsMini = $('#newsMini');
+  const cramped = window.matchMedia('(max-width: 760px), (max-height: 560px)');
   function syncMini() {
-    const gone = on.quotes && $('#quoteRibbon').getBoundingClientRect().bottom <= miniBar.offsetHeight;
+    const past = $('#quoteRibbon').getBoundingClientRect().bottom <= miniBar.offsetHeight;
+    const gone = on.quotes && past;
     miniBar.classList.toggle('on', gone);
     miniBar.inert = !gone;
+    // A keyboard user reading the three rows keeps them until they tab away.
+    const tuck = on.news && past && !cramped.matches && !newsBar.querySelector(':focus-visible');
+    if (tuck === newsMini.classList.contains('on')) return;
+    document.documentElement.classList.toggle('news-tucked', tuck);
+    newsMini.classList.toggle('on', tuck);
+    newsMini.inert = !tuck;
+    newsBar.inert = tuck;
   }
   window.addEventListener('scroll', syncMini, { passive: true });
+  newsBar.addEventListener('focusout', () => setTimeout(syncMini));
+  if (cramped.addEventListener) cramped.addEventListener('change', syncMini);
 
   // The three-row ribbon stops animating while it is scrolled out of sight.
   if ('IntersectionObserver' in window) {
@@ -510,8 +527,8 @@
         clearTimeout(wsTimer);
         if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); }
       }
-      syncMini();
     } else if (show) { renderNews(); pollNews(); } else clearTimeout(newsTimer);
+    syncMini();
   }
   ['quotes', 'news'].forEach(syncToggle);
   document.querySelectorAll('.ribbon-toggle').forEach((btn) => btn.addEventListener('click', () => {
@@ -1469,7 +1486,9 @@
     function place(opening) {
       const b = board.getBoundingClientRect(), t = tile.getBoundingClientRect(), sp = $('.tile-spark', tile).getBoundingClientRect();
       const vw = document.documentElement.clientWidth, w = Math.min(600, vw - 12), th = t.height, full = Math.min(165, w * 0.36);
-      const news = $('#newsRibbon'), foot = getComputedStyle(news).position === 'fixed' ? news.getBoundingClientRect().top : window.innerHeight;   // on a phone the headlines scroll with the page
+      // The headlines along the foot: three rows, or one once the page has scrolled. On a phone they scroll with the page.
+      const news = $('#newsRibbon'), feet = document.documentElement.classList.contains('news-tucked') ? $('#newsMini') : news;
+      const foot = getComputedStyle(news).position === 'fixed' ? window.innerHeight - feet.offsetHeight : window.innerHeight;
       const room = [t.top - $('.topbar').getBoundingClientRect().bottom, foot - t.bottom];
       const need = [full + 222, full + 262], above = room[0] >= need[0] || need[0] - room[0] <= need[1] - room[1], side = above ? 0 : 1;
       const short = Math.max(0, need[side] - room[side]), move = opening ? Math.min(short, Math.max(0, room[1 - side] - 8)) : 0;
