@@ -400,7 +400,7 @@ h1 {
 .hr-line line { vector-effect: non-scaling-stroke; }
 .hoop-read .up { color: var(--up); } .hoop-read .down { color: var(--down); }
 /* Across the top of a narrower card, the readout is a strip above the text: headline left, detail right. */
-.intro:not(.hoop-corner) .hoop-read { position: static; display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; min-height: 98px;
+.intro:not(.hoop-corner) .hoop-read { position: static; display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 98px;
   padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .intro:not(.hoop-corner) .hoop-read[hidden] { display: none; }
 .intro:not(.hoop-corner) .hr-b { flex: none; }
@@ -968,6 +968,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .session { padding: 5px 8px; }
 }
 @media (max-width: 350px) {
+  .intro:not(.hoop-corner) .hoop-read { --hr-w: 88px; gap: 10px; }
+  .intro:not(.hoop-corner) .hr-b { flex: 0 1 auto; min-width: 0; }
   .session-label { display: none; }
 }
 

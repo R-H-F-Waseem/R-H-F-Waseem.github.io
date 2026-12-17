@@ -1408,7 +1408,7 @@
 
   // ───────────────────────── Hero hoop ─────────────────────────
   // A ring of today's names hung on the identity card. On a wide card it wraps the lower-left corner at
-  // 35°; on a narrow one it lies across the top. The ring is a rigid ellipse: its near side floats over
+  // 35°; on a narrow one it hangs level over the top edge, seen from below. The ring is a rigid ellipse: its near side floats over
   // the card and its far side passes behind it, drawn in a layer under the card. Names sit in loose rows,
   // sized by the day's move; mine are amber. Hover or tap one and it lights up and holds still; click and
   // it opens the quote sheet; drag the ring and it coasts. Nothing here asks the network for anything.
@@ -1419,7 +1419,7 @@
     const back = $('.hoop-back', card), front = $('.hoop-front', card), sB = $('.hoop-scene', back), sF = $('.hoop-scene', front);
     const SHORT = { 'S&P 500': 'SPX', Nasdaq: 'COMP', Dow: 'DJIA', 'Russell 2000': 'RUT', 'US 10Y': 'US10Y', Gold: 'GOLD', 'WTI crude': 'WTI', Bitcoin: 'BTC' };
     const mine = (sym) => { const c = coverage[sym]; return !!c && (c.group === 'traded' || !!c.anchor); };
-    const M = 90, NT = 160, CRUISE = 26, LIFT = 8;
+    const M = 90, NT = 160, CRUISE = 26, LIFT = 8, EYE = 1250;
     const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
     const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -1437,14 +1437,14 @@
     let G = null, items = [], key = '', builtAt = 0, travel = 0, vel = 0, target = 0, last = 0, raf = 0, seen = true, dragging = false;
     let spin = 0, panels = [];         // how fast the ring is being turned, and its panels
 
-    // Which hoop this card gets. Wide: round the lower-left corner. Otherwise across the top, two rows when small.
+    // Which hoop this card gets. Wide: round the lower-left corner. Otherwise level over the top edge, with smaller names on a phone;
+    // its lean k is turned round there, so you look up at it: the near side arches and the far side shows beneath.
     function shape() {
       const w = card.clientWidth;
-      if (!narrow.matches && w >= 900) return { kind: 'corner', ang: 35, rows: 3, row: 30, fs: [13, 25], D: 110, k: 0.6, K: 40 };
-      const small = w < 560, W = 10 + (small ? 68 : 90);
-      // Beside the account summary the hoop must leave over the top edge, not the right one, so it steepens to fit.
-      const ang = narrow.matches ? 11 : Math.max(11, Math.asin(Math.min(0.6, (20 + W) / (w - 24))) * 180 / Math.PI + 0.5);
-      return { kind: 'top', ang, rows: small ? 2 : 3, row: small ? 34 : 30, fs: small ? [13, 22] : [13, 24], D: small ? 44 : 70, k: 0.5, K: small ? 30 : 36 };
+      if (!narrow.matches && w >= 900) return { kind: 'corner', ang: 35, rows: 3, row: 30, fs: [13, 25], gap: 14, D: 110, k: 0.6, K: 40 };
+      // As deep as it is wide on a phone, and deep enough anywhere that names swing round the ends instead of snapping.
+      const small = w < 560, D = Math.min(w / 2 + 5, 210);
+      return { kind: 'top', ang: 0, rows: 3, row: small ? 25 : 28, fs: small ? [11, 16] : [12, 21], gap: small ? 6 : 14, D, k: (small ? -21 : -26) / D, K: small ? 36 : 48, under: small ? 85 : 100 };
     }
 
     // Card space: x right, y down, z toward the reader. d runs along the band, n across it. The ring is an
@@ -1452,9 +1452,9 @@
     function geometry(S) {
       const w = card.clientWidth, h = card.clientHeight, t = S.ang * Math.PI / 180;
       const d = [Math.cos(t), -Math.sin(t), 0], n = [Math.sin(t), Math.cos(t), 0];
-      const W = 10 + S.rows * S.row, c0 = S.kind === 'corner' ? Math.max(20, Math.min(146, h * Math.cos(t) - 0.6 * W)) : 20;   // capped, so a tall card does not grow the hoop and squeeze its own text
-      let uT = -1e9, uB = 1e9;
-      for (let i = 0; i <= 20; i++) {
+      const W = 10 + S.rows * S.row, c0 = S.kind === 'corner' ? Math.max(20, Math.min(146, h * Math.cos(t) - 0.6 * W)) : 6 - W / 2 - S.under - (W / 2 - S.k * S.D - S.under) * EYE / (EYE + S.D);   // capped, so a tall card does not grow the hoop and squeeze its own text. Level: only the far side's lower edge dips behind the card
+      let uT = S.ang ? -1e9 : w, uB = S.ang ? 1e9 : 0;
+      for (let i = 0; S.ang && i <= 20; i++) {
         const o = c0 + W * i / 20;
         uB = Math.min(uB, Math.max(-o * n[0] / d[0], (h - o * n[1]) / d[1]));
         uT = Math.max(uT, Math.min((w - o * n[0]) / d[0], -o * n[1] / d[1]));
@@ -1468,7 +1468,8 @@
         tab[i] = L; q = c;
       }
       const uc = (uT + uB) / 2, mid = add(mul(n, c0 + W / 2), mul(d, uc));
-      G = { S, w, h, d, n, W, c0, a, uc, tab, L, rowH: (W - 10) / S.rows, rows: [], mid: [mid[0] + M, mid[1] + M, 0] };
+      const top = S.kind === 'top', eye = top ? [w / 2, c0 + W / 2 + S.under] : [Math.min(w * 0.3, 360), h * 0.72];   // the point on the card the viewer is level with
+      G = { S, w, h, d, n, W, c0, a, uc, tab, L, eye, near: top ? EYE / (EYE - S.D) : 1, rowH: (W - 10) / S.rows, rows: [], mid: [mid[0] + M, mid[1] + M, 0] };
     }
     // A point on the ring: o is the distance across the band, f the angle (0 to π is the near side).
     function at(o, f) {
@@ -1493,12 +1494,14 @@
     // Make room for the hoop: the card drops so the far side clears the nav, steps in so the screen edge
     // does not cut it, and the text moves beside it (corner) or below it (top).
     function fit() {
-      let minX = 0, minY = 0, maxX = 0, maxY = 0;
+      let minX = 0, minY = 0, maxX = 0, maxY = 0, lowest = -1e9;
       for (let i = 0; i <= 80; i++) [G.c0, G.c0 + G.W].forEach((o) => {
         const p = at(o, i / 80 * 2 * Math.PI);
+        if (G.S.kind === 'top') { p[1] = M + G.eye[1] + (p[1] - M - G.eye[1]) * EYE / (EYE - p[2]); if (i <= 40) lowest = Math.max(lowest, p[1] - M); }   // as seen, not as built
         minX = Math.min(minX, p[0] - M); minY = Math.min(minY, p[1] - M);
         if (i <= 40) { maxX = Math.max(maxX, p[0] - M); maxY = Math.max(maxY, p[1] - M); }
       });
+      G.S.seen = [minY, lowest];
       card.style.marginTop = Math.ceil(-minY + 5) + 'px';
       if (G.S.kind === 'corner') {
         card.style.marginLeft = -minX > 22 ? Math.ceil(-minX - 22) + 'px' : '';
@@ -1513,7 +1516,7 @@
         let k = 0.9; while (k < 1.7 && lines.every(([x, y]) => 20 + (k + 0.05) * x <= free(15 + (k + 0.05) * y))) k += 0.05;
         read.style.zoom = k.toFixed(2);
         read.style.setProperty('--hr-w', Math.round(Math.max(96, Math.min(230, (free(15 + k * 108) - 20) / k))) + 'px');
-      } else { text.style.paddingTop = Math.ceil(maxY + 14) + 'px'; read.style.zoom = ''; read.style.removeProperty('--hr-w'); }
+      } else { read.style.zoom = ''; read.style.removeProperty('--hr-w'); }
     }
     function unfit() {
       card.style.marginTop = card.style.marginLeft = text.style.paddingLeft = text.style.paddingTop = '';
@@ -1545,7 +1548,7 @@
       // The card's size depends on where the text goes, which depends on the hoop: settle it in a few passes.
       for (let i = 0; i < 4; i++) { geometry(S); fit(); if (card.clientWidth === G.w && Math.abs(card.clientHeight - G.h) < 2) break; }
       geometry(S);
-      [back, front].forEach((el) => Object.assign(el.style, { left: -M + 'px', top: -M + 'px', width: G.w + 2 * M + 'px', height: G.h + 2 * M + 'px', perspective: '1250px' }));
+      [back, front].forEach((el) => Object.assign(el.style, { left: -M + 'px', top: -M + 'px', width: G.w + 2 * M + 'px', height: G.h + 2 * M + 'px', perspective: EYE + 'px' }));
 
       // The ring: identical flat panels, so every seam meets. Edge-on panels glow brighter; the far side is dimmer.
       for (let i = 0; i < S.K; i++) {
@@ -1563,7 +1566,7 @@
       // always the one whose nearest copy on the ring is furthest away. A fixed seed keeps the arrangement.
       let seed = 7;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      const L = G.L, Wi = G.W - 10, rowH = Wi / S.rows, GAP = S.rows === 2 ? 12 : 14;
+      const L = G.L, Wi = G.W - 10, rowH = Wi / S.rows, GAP = S.gap;
       const top = Math.max(0.01, ...qs.map((q) => Math.abs(Number(q.pct) || 0)));
       const make = (q) => {
         const p = parts(q), el = document.createElement('button');
@@ -1608,8 +1611,9 @@
       }
 
       // The grab area lies along the near side.
-      const g0 = add(mul(G.n, G.c0 + G.S.k * G.S.D * 0.5), mul(G.d, G.uc - G.a));
-      Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: 2 * G.a + 'px', height: G.W + G.S.k * G.S.D * 0.5 + 'px', transform: `rotate(${-S.ang}deg)` });
+      const g0 = S.kind === 'top' ? [G.uc - G.a, S.seen[0]] : add(mul(G.n, G.c0 + G.S.k * G.S.D * 0.5), mul(G.d, G.uc - G.a));
+      const tall = S.kind === 'top' ? S.seen[1] - S.seen[0] : G.W + G.S.k * G.S.D * 0.5;
+      Object.assign(grip.style, { left: g0[0] + 'px', top: g0[1] + 'px', width: 2 * G.a + 'px', height: tall + 'px', transform: `rotate(${-S.ang}deg)` });
       builtAt = Date.now();
       aim(0); paint(); cruise();
       rHold = false; rStep = 0; cycle();
@@ -1641,7 +1645,7 @@
         let Tt = T;
         if (out) { const B = cross(N, T), cs = Math.cos(out.rot), sn = Math.sin(out.rot); Tt = add(mul(T, cs), mul(B, sn)); }   // knocked out: it tumbles as it floats
         el.style.transform = m3(pos, Tt, N, it.wd, it.ht, 1 + 0.06 * lift + (out ? out.z / 420 : 0));   // lifted: a touch nearer and larger, still lying in the ring
-        el.style.opacity = out ? '1' : facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.4 * -facing).toFixed(3);
+        el.style.opacity = out ? '1' : facing > 0 ? (0.35 + 0.65 * facing * facing).toFixed(3) : (0.4 * (G.near > 1 ? facing * facing : -facing)).toFixed(3);   // on the round ring the far names fade out before they meet the near ones at the ends
         const inFront = out ? true : pos[2] >= 0;
         if (inFront !== it.front) { (inFront ? sF : sB).appendChild(el); it.front = inFront; }
         const live = !out && facing > 0.55;
@@ -1656,7 +1660,7 @@
     function aim(t) {
       if (!G) return;
       const sway = still.matches ? 0 : 1;
-      const o = `${(M + Math.min(G.w * 0.3, 360) + Math.sin(t / 3100) * 46 * sway).toFixed(1)}px ${(M + G.h * 0.72 + Math.cos(t / 4300) * 20 * sway).toFixed(1)}px`;
+      const o = `${(M + G.eye[0] + Math.sin(t / 3100) * 46 * sway).toFixed(1)}px ${(M + G.eye[1] + Math.cos(t / 4300) * 20 * sway).toFixed(1)}px`;
       back.style.perspectiveOrigin = o; front.style.perspectiveOrigin = o;
     }
 
@@ -1894,7 +1898,7 @@
       if (movedPx > 5) {
         if (carried) {
           grip.classList.add('drag'); clearTimeout(sinkT);
-          carried.s -= du; carried.o += dn;                // in the hand it goes where the hand goes, off the band too
+          carried.s -= du / (G.near > 1 ? G.near * Math.max(0.5, carried.facing) : 1); carried.o += dn / G.near;                // in the hand it goes where the hand goes, off the band too
           gone[0] += du; gone[1] += dn;
           carry.push([t, -du, dn]); carry = carry.filter((p) => t - p[0] < 90);
           // The pull so far, drawn as a line back to where the name was picked up: hold it there and let go, and
@@ -1905,7 +1909,7 @@
           sling.hidden = len < 14;
         } else {
           if (!turning) { turning = true; clearTimeout(armT); grip.classList.add('drag'); items.forEach(sink); }
-          travel -= du; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
+          travel -= du / G.near; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
           if (!still.matches) {                         // the sideways part of the pull tips the ring; near an end it also pitches it
             const b = card.getBoundingClientRect(), reach = Math.max(-1, Math.min(1, (((e.clientX - b.left) * G.d[0] + (e.clientY - b.top) * G.d[1]) - G.uc) / G.a));
             va += dn * 0.026; vb += dn * reach * 0.018;
