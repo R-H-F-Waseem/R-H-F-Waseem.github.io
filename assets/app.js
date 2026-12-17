@@ -1375,7 +1375,7 @@
 
   // Each tile's day as a small line: one request to the relay's /spark draws them all. Asked for when the board
   // first comes into view, then every five minutes while the market is open and the page is showing.
-  let sparks = null, sparkAt = 0, sparkBusy = false;
+  let sparks = null, sparkAt = 0, sparkBusy = false, sparkTries = 0;
   function drawSparks() {
     if (!sparks) return;
     $$('#boardBody .tile-spark').forEach((svg) => {
@@ -1400,8 +1400,9 @@
     sparkBusy = true;
     fetch(RELAY + '/spark', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-      .then((d) => { if (d && d.items) { sparks = d.items; sparkAt = Date.now(); drawSparks(); } })
-      .catch(() => {})
+      .then((d) => { if (d && d.items) { sparks = d.items; sparkAt = Date.now(); sparkTries = 0; drawSparks(); } })
+      // The relay fails now and then. With no lines yet the tiles have no hologram, so ask again soon: after 2, 4, 8 and 16 seconds.
+      .catch(() => { if (!sparks && sparkTries < 4) setTimeout(loadSparks, 2000 * 2 ** sparkTries++); })
       .finally(() => { sparkBusy = false; });
   }
   if ('IntersectionObserver' in window) new IntersectionObserver((en) => { if (en[0].isIntersecting) loadSparks(); }).observe($('#boardBody'));
