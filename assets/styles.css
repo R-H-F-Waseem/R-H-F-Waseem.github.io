@@ -705,6 +705,58 @@ h1 {
 }
 .foot-note { color: var(--faint); max-width: 80ch; }
 
+/* ── Closing print: the day's wrap for the seven covered names, fed out like a till receipt ── */
+.print {
+  flex: 1 0 100%; position: relative; display: grid; gap: 8px; margin: 4px 0 10px; padding: 14px 14px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-top: 0; color: var(--muted);
+}
+/* Perforated top edge: a row of punched holes along a dashed fold. */
+.print::before {
+  content: ''; position: absolute; left: -1px; right: -1px; top: 0; height: 6px;
+  background: radial-gradient(circle at 5px 0, var(--bg) 2.5px, transparent 3px) 0 0 / 10px 6px repeat-x,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / 100% 1px no-repeat;
+}
+.print[hidden] { display: none; }
+.print-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.print-head b { font-family: var(--f-cond); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.print-head span { color: var(--text); }
+#printSession { color: var(--muted); }
+#printSession::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--faint); vertical-align: 1px; }
+#printSession[data-state="open"]::before { background: var(--up); }
+.print-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.print-tally { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; width: min(100%, 440px); }
+.pt {
+  display: grid; gap: 1px; padding: 4px 0 3px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel-2);
+  font-family: var(--f-mono); font-size: 10.5px; line-height: 1.25; text-align: center; cursor: pointer;
+}
+.pt-sym { color: var(--text); font-weight: 600; }
+.pt-chg { color: var(--faint); }
+.pt.up { border-color: color-mix(in srgb, var(--up) 45%, var(--line)); background: color-mix(in srgb, var(--up) 12%, var(--panel)); }
+.pt.down { border-color: color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 12%, var(--panel)); }
+.pt.up .pt-chg { color: var(--up); }
+.pt.down .pt-chg { color: var(--down); }
+.pt.none { border-style: dashed; background: transparent; }
+.pt.none .pt-sym { color: var(--faint); }
+.pt:hover { border-color: var(--accent); }
+.print-words { display: flex; flex-wrap: wrap; gap: 2px 0; color: var(--text); font-size: 12px; }
+.print-words span:not(:last-child)::after, .print-foot > span:not(:last-child)::after { content: '\00b7'; margin: 0 8px; color: var(--faint); }
+.print-foot { display: flex; flex-wrap: wrap; align-items: center; color: var(--faint); }
+.print-btc { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.print-btc .live-dot { animation: none; }
+.print-btc b { font-weight: 500; }
+.print-btc .up { color: var(--up); } .print-btc .down { color: var(--down); }
+/* The paper feeds out line by line when the stocks have moved since it was last seen. */
+.print.is-feeding > p { animation: print-feed .5s steps(12, end) both; }
+.print.is-feeding > .print-line { animation-delay: .12s; }
+.print.is-feeding > .print-foot { animation-delay: .26s; }
+.print.is-feeding .pt { animation: print-dot .24s ease-out both; animation-delay: calc(.14s + var(--i) * .05s); }
+@keyframes print-feed { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@media (max-width: 760px) {
+  .print-words, .print-foot { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .print-words span::after, .print-foot > span::after { content: none !important; }
+}
+@keyframes print-dot { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
 /* ── Command line ─────────────────────────────────── */
 kbd {
   display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 3px;
@@ -1022,6 +1074,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .rt-chev { transition: none; }
   .sheet[open] { animation: none; }
   .live-dot { animation: none; }
+  .print.is-feeding > p, .print.is-feeding .pt { animation: none; }
   .rrow { overflow-x: auto; scrollbar-width: none; }
   .rset[aria-hidden="true"], .tick[aria-hidden="true"] { display: none; }
   .status::before { animation: none !important; }
