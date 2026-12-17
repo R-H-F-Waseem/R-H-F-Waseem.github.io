@@ -2915,7 +2915,7 @@
     // the curl, its plain back when it flips, and a shadow that separates as it lifts. Without WebGL the
     // rigid sheet above is used instead.
     const cloth = (() => {
-      const COLS = N, ITER = 14, SUB = 2, DAMP = 0.992, GRAV = 1100, LIFT = 22, GIVE = 0.42;
+      const COLS = N, ITER = 14, SUB = 2, DAMP = 0.992, GRAV = 1100, LIFT = 22, GIVE = 0.34;
       let cv = null, gl = null, prog = null, bufP = null, bufUV = null, bufL = null, bufI = null, tex = null, nIdx = 0;
       let ok = null;
       let ROWS = 0, n = 0, P, Q, R0, UV, L, cons, nc, dx = 0, dy = 0;
