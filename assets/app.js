@@ -2878,7 +2878,7 @@
         paint(strain);
         if (st.free && !st.held && gone()) { finishFlight(); return; }
         // An attached sheet at rest stops the loop; nothing runs while nothing moves.
-        if (!st.free && !st.held && Math.abs(st.om) < 0.002 && Math.hypot(st.V[0], st.V[1]) < 0.5 && (st.L || 0) < 0.5) {
+        if (!st.free && !st.held && Math.abs(st.om) < 0.002 && Math.hypot(st.V[0], st.V[1]) < 0.5 && (st.L || 0) < 0.5 && Math.abs(st.Lv || 0) < 1) {
           // At rest: the real form comes back (moved to where the paper lies, if it is half torn).
           if (paper.on) { paper.hide(); paint(null); }
           if (!broken.some(Boolean)) { form.style.transform = ''; st = null; drawPerf(null); }
@@ -2940,7 +2940,9 @@
     // The sheet's motion is the rigid physics above. At rest (even half torn) the real form comes back.
     // Without WebGL the rigid sheet is moved by a CSS transform instead.
     const paper = (() => {
-      const COLS = 40, RAD = 84, PHIMAX = Math.PI * 0.72;
+      const COLS = 40;
+      // How the paper feels, 0 to 1: stiffness (silk to card), spring (calm to bouncy), reach (corner to sheet).
+      const TUNE = { stiff: 0.35, spring: 0.5, reach: 0.6 };
       let cv = null, gl = null, prog = null, bufP = null, bufUV = null, bufL = null, bufI = null, tex = null, nIdx = 0;
       let ok = null, on = false, ROWS = 0, n = 0, Wm = 0, Hm = 0, POS = null, L = null, LOC = null;
       let backRGB = [0.8, 0.8, 0.8], vw = 0, vh = 0;
@@ -3103,6 +3105,7 @@
 
       // One roll of paper: where a point of the flat sheet ends up once the part past the fold line has
       // rolled up around a cylinder of radius RAD. Returns [x, y, z] in the sheet's own coordinates.
+      let RAD = 84, PHIMAX = Math.PI * 0.72;
       function roll(x, y, g, nx, ny, len, out) {
         const t = (x - g[0]) * nx + (y - g[1]) * ny + len;
         if (t <= 0 || len <= 0.5) { out[0] = x; out[1] = y; out[2] = 0; return; }
@@ -3116,21 +3119,37 @@
           out[0] = bx + nx * (a + c * e); out[1] = by + ny * (a + c * e); out[2] = za + Math.sin(PHIMAX) * e;
         }
       }
-      // How much curl the sheet wants now, eased toward it frame by frame.
+      // How much of the sheet wants to bend now. The bend itself is a damped spring: it overshoots and
+      // settles, and a jerk of the hand flexes it, so the paper feels springy rather than eased.
       function curl(s) {
-        let len = 0, dir = s.n || [0, 1];
+        const now = performance.now(), dt = Math.min(0.05, ((now - (s.tc || now)) / 1000) || 0.016); s.tc = now;
+        const diag = Math.hypot(Wm, Hm), maxL = (0.18 + TUNE.reach * 0.72) * diag;
+        let len = 0, dir = s.n || [0, 1], engage = 0;
         if (s.held && s.g) {
           const pull = s.pull ? Math.hypot(s.pull[0], s.pull[1]) / KP : 0;
           const torn = s.free ? 1 : broken.filter(Boolean).length / N;
-          len = Math.min(0.8 * Math.min(Wm, Hm), (s.free ? 110 : 40) + pull * (s.ok || s.free ? 2 : 0.8) + torn * 120);
+          engage = Math.min(1, (s.free ? 0.75 : 0.12) + pull / (s.ok || s.free ? 70 : 160) + torn * 0.6);
+          len = maxL * (0.25 + 0.75 * engage);
           const dx = s.g[0] - Wm / 2, dy = s.g[1] - Hm / 2, m = Math.hypot(dx, dy) || 1;
           dir = [dx / m, dy / m];
         } else if (s.free) {
           const sp = Math.hypot(s.V[0], s.V[1]);
-          len = Math.min(110, 30 + sp * 0.08);
+          engage = Math.min(0.6, sp / 1500);
+          len = maxL * (0.3 + engage);
           if (sp > 30) { const v = rot(-s.th, -s.V[0], -s.V[1]); dir = [v[0] / sp, v[1] / sp]; } // the trailing edge lifts
         }
-        s.L = (s.L || 0) + (len - (s.L || 0)) * 0.18;
+        // Stiffness sets how far the bending part can turn in all: silk up to ~130 degrees, card ~25. The
+        // radius follows, so whatever the settings it is one arc, never a scroll.
+        const theta = Math.max(0.05, (2.3 - TUNE.stiff * 1.85) * Math.max(0.2, engage));
+        s.theta = (s.theta || theta) + (theta - (s.theta || theta)) * 0.2;
+        // Spring toward the wanted bend; low damping when the paper is springy.
+        const k = 120, zeta = 1 - TUNE.spring * 0.88, c = 2 * Math.sqrt(k) * zeta;
+        s.L = s.L || 0; s.Lv = s.Lv || 0;
+        const pv = s.pv || [s.V[0], s.V[1]], jerk = Math.hypot(s.V[0] - pv[0], s.V[1] - pv[1]); s.pv = [s.V[0], s.V[1]];
+        s.Lv += jerk * 0.35 * TUNE.spring; // a flick of the hand flexes it
+        s.Lv += (k * (len - s.L) - c * s.Lv) * dt;
+        s.L = Math.max(0, Math.min(diag, s.L + s.Lv * dt));
+        PHIMAX = s.theta; RAD = Math.max(18, s.L / s.theta);
         const n0 = s.n || dir, nx = n0[0] + (dir[0] - n0[0]) * 0.2, ny = n0[1] + (dir[1] - n0[1]) * 0.2, m = Math.hypot(nx, ny) || 1;
         s.n = [nx / m, ny / m];
         // Where the rolled grip point lands, so the curled corner, not the flat one, stays under the hand.
