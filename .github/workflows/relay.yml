@@ -57,6 +57,7 @@ jobs:
             [ -n "$ok" ] || { echo "::error::/$path did not answer: ${body:0:300}"; exit 1; }
             echo "/$path ok $ok"
             if [ "$path" = quotes ]; then printf '%s' "$body" | python3 -c 'import json,sys; x=[q for q in json.load(sys.stdin)["items"] if q.get("ext")]; print("   extended hours:", ", ".join("%s %s %s (%+.2f%%)" % (q["symbol"], q["ext"]["session"], q["ext"]["price"], q["ext"]["pct"]) for q in x) or "none right now (regular session, or no trade yet)")'; fi
+            if [ "$path" = spark ]; then printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("   store:", d.get("store"), "| last refusal by Yahoo:", d.get("refused") or "none")'; fi
             if [ "$path" = news ]; then printf '%s' "$body" | python3 -c 'import json,sys; [print("  ",k,"-",v) for k,v in json.load(sys.stdin)["status"].items()]'; fi
           done
           # Charts: one stock over a day and a year. Prints what Yahoo filled in, so a missing field shows up here.
