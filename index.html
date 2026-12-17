@@ -143,6 +143,15 @@
       <span class="panel-meta" id="boardMeta">Day change</span>
     </div>
     <div class="board-body" id="boardBody"></div>
+    <!-- A tile's day chart, projected over the board. Drawn by app.js. -->
+    <div class="holo" id="holo" hidden>
+      <canvas id="holoC" tabindex="0" role="slider" aria-valuemin="0" aria-label="Day chart"></canvas>
+      <div class="holo-bar">
+        <div class="holo-read"><b id="holoPx"></b><span id="holoAt"></span></div>
+        <button class="btn btn-sm" type="button" id="holoSheet">Quote sheet</button>
+        <button class="btn btn-sm" type="button" id="holoX" aria-label="Close the day chart">✕</button>
+      </div>
+    </div>
   </section>
 
   <div class="workspace" id="research">
