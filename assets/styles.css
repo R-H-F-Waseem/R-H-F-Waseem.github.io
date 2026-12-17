@@ -965,7 +965,7 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 /* The bar is two rows tall on a phone, so its first row must not wrap: a third row spills over the ribbon below.
    What goes is on the hero as well: the resume button, then the session's name, then its dot. */
-@media (max-width: 580px) {
+@media (max-width: 600px) {
   .topbar-right .btn-accent { display: none; }
 }
 @media (max-width: 480px) {
