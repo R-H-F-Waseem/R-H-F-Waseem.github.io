@@ -2706,7 +2706,7 @@
     // past its own strength (each a little different, so the tear runs raggedly). Torn free, the sheet hangs
     // from the hand, swings under its weight, and when let go keeps its throw, tumbles and leaves the page.
     const perf = $('.slip-perf', slipEl), cvs = $('.slip-fibres', slipEl), g2 = cvs.getContext('2d');
-    const N = 32, G = 1500, KP = 520, CP = 32, KF = 210, CF = 6;
+    const N = 32, G = 1500, KP = 520, CP = 32, KF = 850, CF = 14, TEAR_STEP = 4.2;
     let W = 0, H = 0, I = 1, strength = [], broken = [], seed = [];
     let st = null;          // { C:[x,y], V:[x,y], th, om, free, held, g:[x,y], p:[x,y], el }
     let raf = 0, last = 0, busy = false, breaksThisFrame = 0;
@@ -2752,7 +2752,10 @@
           g2.beginPath(); g2.moveTo(x0, 4 + seed[i] * 2);
           g2.lineTo(x0 + step * 0.5, 3 + seed[(i + 7) % N] * 3); g2.lineTo(x0 + step + 0.5, 4 + seed[(i + 1) % N] * 2);
           g2.lineTo(x0 + step + 0.5, 10); g2.lineTo(x0, 10); g2.fill();
-        } else if (s && strain && strain[i] > 1.2) {
+          // The ragged edge left on the stub, so the tear reads even where paper and panel are alike.
+          g2.strokeStyle = col.line; g2.lineWidth = 1;
+          g2.beginPath(); g2.moveTo(x0, 4 + seed[i] * 2); g2.lineTo(x0 + step * 0.5, 3 + seed[(i + 7) % N] * 3); g2.lineTo(x0 + step + 0.5, 4 + seed[(i + 1) % N] * 2); g2.stroke();
+        } else if (s && strain && strain[i] > 1.2 && (broken[i - 1] || broken[i + 1] || !broken.some(Boolean))) {
           // Under strain: fibres stretch from the stub to the sheet, brighter the closer they are to giving.
           const d = offs ? offs(i) : (() => { const e2 = at(s, [fx(i), 0]); return [e2[0] - fx(i), e2[1]]; })();
           const k = Math.min(1, strain[i] / strength[i]);
@@ -2778,7 +2781,7 @@
       const d = rot(-st.th, rel[0] - st.C[0], rel[1] - st.C[1]);
       st.g = [d[0] + W / 2, d[1] + H / 2];
       st.p = rel;
-      st.held = true;
+      st.held = true; st.travel = 0; st.last = [e.clientX, e.clientY];
       st.ok = form.checkValidity();
       slipEl.classList.add('is-held');
       if (!still.matches) paper.show();
@@ -2824,13 +2827,20 @@
           const tug = Math.max(0, Math.hypot(s.pull[0], s.pull[1]) / KP - 8) * near * 0.09;
           strain[i] = Math.max(0, e[1]) + 0.3 * Math.abs(e[0]) + tug;
         }
-        // Only a held sheet tears, never under its own weight; an unfinished one only flexes.
+        // Only a held sheet tears, never under its own weight; an unfinished one only flexes. The tear starts at
+        // the hole nearest the hand and only ever runs on from its torn ends, one hole for every few pixels
+        // the hand keeps pulling: keep pulling and it walks along the line, stop and it stops.
         if (s.held && s.ok) {
-          let worst = -1, over = 0;
-          for (let i = 0; i < N; i++) if (!broken[i] && strain[i] - strength[i] > over) { over = strain[i] - strength[i]; worst = i; }
-          if (worst >= 0 && breaksThisFrame < 2) {
-            broken[worst] = true; breaksThisFrame++; left--;
-            s.om += (Math.random() - 0.5) * 0.4; // each fibre lets go with a small jolt
+          const fronts = [];
+          if (!broken.some(Boolean)) {
+            const g = Math.max(0, Math.min(N - 1, Math.floor((s.g[0] / W) * N)));
+            fronts.push(g < 3 ? 0 : g > N - 4 ? N - 1 : g);
+          } else for (let i = 0; i < N; i++) if (!broken[i] && (broken[i - 1] || broken[i + 1])) fronts.push(i);
+          let pick = -1, over = 0;
+          for (const i of fronts) if (strain[i] - strength[i] * 0.22 > over) { over = strain[i] - strength[i] * 0.22; pick = i; }
+          if (pick >= 0 && s.travel >= TEAR_STEP && breaksThisFrame < 1) {
+            broken[pick] = true; breaksThisFrame++; left--; s.travel -= TEAR_STEP;
+            s.om += (Math.random() - 0.5) * 0.12; // each hole lets go with a small tick
           }
         }
         if (left === 0) detach();
@@ -2930,7 +2940,7 @@
     // The sheet's motion is the rigid physics above. At rest (even half torn) the real form comes back.
     // Without WebGL the rigid sheet is moved by a CSS transform instead.
     const paper = (() => {
-      const COLS = 40, RAD = 62, PHIMAX = Math.PI * 0.72;
+      const COLS = 40, RAD = 84, PHIMAX = Math.PI * 0.72;
       let cv = null, gl = null, prog = null, bufP = null, bufUV = null, bufL = null, bufI = null, tex = null, nIdx = 0;
       let ok = null, on = false, ROWS = 0, n = 0, Wm = 0, Hm = 0, POS = null, L = null, LOC = null;
       let backRGB = [0.8, 0.8, 0.8], vw = 0, vh = 0;
@@ -3111,7 +3121,8 @@
         let len = 0, dir = s.n || [0, 1];
         if (s.held && s.g) {
           const pull = s.pull ? Math.hypot(s.pull[0], s.pull[1]) / KP : 0;
-          len = Math.min(0.55 * Math.min(Wm, Hm), (s.free ? 95 : 46) + pull * (s.ok || s.free ? 2.4 : 0.8));
+          const torn = s.free ? 1 : broken.filter(Boolean).length / N;
+          len = Math.min(0.8 * Math.min(Wm, Hm), (s.free ? 110 : 40) + pull * (s.ok || s.free ? 2 : 0.8) + torn * 120);
           const dx = s.g[0] - Wm / 2, dy = s.g[1] - Hm / 2, m = Math.hypot(dx, dy) || 1;
           dir = [dx / m, dy / m];
         } else if (s.free) {
@@ -3189,6 +3200,8 @@
       if (!st || !st.held) return;
       const rest = restCorner();
       const o = st.off ? rot(st.th, st.off[0], st.off[1]) : [0, 0]; // aim the rolled corner, not the flat one
+      if (st.last) st.travel = Math.min(TEAR_STEP * 3, (st.travel || 0) + Math.hypot(e.clientX - st.last[0], e.clientY - st.last[1]));
+      st.last = [e.clientX, e.clientY];
       st.p = [e.clientX - rest[0] + o[0], e.clientY - rest[1] + o[1]];
       run();
     });
