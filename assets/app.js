@@ -1314,7 +1314,7 @@
     } else if (c) thesis = c.role;
     const chg = q ? (q.kind === 'yield' ? (q.change >= 0 ? '+' : '−') + Math.abs(q.change * 100).toFixed(1) + ' bp' : pctTxt(pct)) : '';
     const label = [sym, q && q.label !== q.symbol ? q.label : '', q ? fmtPx(q, q.price) + ', ' + chg + ' today' : 'no price right now',
-      q && q.ext ? (q.ext.session === 'post' ? 'after hours ' : 'pre-market ') + fmtNum(q.ext.price, 2) : '', thesis].filter(Boolean).join(', ') + '. Open the quote sheet.';
+      q && q.ext ? (q.ext.session === 'post' ? 'after hours ' : 'pre-market ') + fmtNum(q.ext.price, 2) : '', thesis].filter(Boolean).join(', ') + '. Open the day chart.';
     return { heat, chg, px: q ? fmtPx(q, q.price) : '—', thesis, label, read: !!c };
   }
   function boardTile(sym) {
@@ -1323,7 +1323,7 @@
       <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(t.chg)}</span></span>
       <span class="tile-px">${esc(t.px)}</span>
       ${t.thesis ? `<span class="tile-thesis">${esc(t.thesis)}</span>` : ''}
-      ${hoop.trial ? '<svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline/></svg>' : ''}
+      <svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline/></svg>
     </button>`;
   }
   // The tiles are built once; after that, a price change only rewrites the text and colour that
@@ -1392,9 +1392,10 @@
       if (!svg.dataset.at && !still.matches) svg.classList.add('draw');   // the first time, the line draws itself in
       svg.dataset.at = stamp;
     });
+    holo.sync();
   }
   function loadSparks() {
-    if (!RELAY || !hoop.trial || sparkBusy || document.hidden) return;
+    if (!RELAY || sparkBusy || document.hidden) return;
     if (sparks && (Date.now() - sparkAt < 5 * 60 * 1000 || $('#session').dataset.state !== 'open')) return;
     sparkBusy = true;
     fetch(RELAY + '/spark', { cache: 'no-store' })
@@ -1405,6 +1406,318 @@
   }
   if ('IntersectionObserver' in window) new IntersectionObserver((en) => { if (en[0].isIntersecting) loadSparks(); }).observe($('#boardBody'));
   setInterval(() => { const b = $('#boardBody').getBoundingClientRect(); if (b.bottom > 0 && b.top < window.innerHeight) loadSparks(); }, 60 * 1000);
+
+  // ───────────────────────── Hologram charts ─────────────────────────
+  // Press a tile and its day line lifts off the board as a curved wall of light standing on a ring. Drag turns
+  // it, a flick spins it, and the pointer runs a bead along it to read price and time. Green is above the
+  // previous close, red below. It draws the lines the board already has, so it asks the network for nothing,
+  // and its animation runs only while a chart is open.
+  const holo = (() => {
+    const board = $('#board'), tiles = $('#boardBody'), box = $('#holo'), cv = $('#holoC'), c = cv.getContext && cv.getContext('2d');
+    if (!c || !window.requestAnimationFrame) return { open: () => false, sync() {} };
+    const pxEl = $('#holoPx'), atEl = $('#holoAt');
+    const N = 97, ARC = 2.5, TAU = Math.PI * 2, FLOOR = -16;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
+    const ny = (sec) => nyTime(sec, { hour: 'numeric', minute: '2-digit' });
+    const change = (v) => (data.yield ? signed((v - data.base) * 100) + ' bp' : pctTxt((v / data.base - 1) * 100));
+
+    // The day of one symbol, from the lines the board has already fetched.
+    function dayOf(sym) {
+      const d = sparks && sparks[sym];
+      if (!d || !d.points || d.points.length < 2) return null;
+      const p = d.points, s = d.session && d.session.end > d.session.start ? [d.session.start, d.session.end] : [p[0][0], p[p.length - 1][0]], q = quoteFor(sym);
+      const base = d.base || p[0][1];
+      // Bitcoin never closes: its line starts at midnight UTC, while its tile shows the change over 24 hours.
+      return { sym, p, s, base, up: p[p.length - 1][1] >= base, yield: !!q && q.kind === 'yield', since: sym === 'Bitcoin' ? 'since midnight UTC' : 'vs previous close' };
+    }
+
+    let tile = null, data = null, from = null, to = null, cur = null, morph = 1;
+    let k = 0, kv = 0, leaving = false, seen = 0;            // k: 0 flat in the tile, 1 fully up. seen: how much of the line has been drawn
+    let yaw = 0, vy = 0, tilt = 0, vt = 0;                   // turning, with momentum
+    let bead = 0, beadAt = 0, hover = false, drag = null;
+    let hours = [], font = '';
+    let raf = 0, last = 0, clock = 0, bits = [], S = null, col = null, light = false;
+
+    // A day line as N evenly spaced samples, so one line can melt into another. Heights run 0 to 1.
+    function shape(d) {
+      const ys = d.p.map((q) => q[1]), lo = Math.min(d.base, ...ys), hi = Math.max(d.base, ...ys), w = hi - lo || 1, span = d.s[1] - d.s[0];
+      const t0 = d.p[0][0], t1 = d.p[d.p.length - 1][0], a = [], v = [];
+      for (let i = 0, j = 0; i < N; i++) {
+        const t = t0 + (t1 - t0) * i / (N - 1);
+        while (j < d.p.length - 2 && d.p[j + 1][0] < t) j++;
+        const p = d.p[j], q = d.p[j + 1];
+        a.push((t - d.s[0]) / span); v.push((mix(p[1], q[1], clamp((t - p[0]) / (q[0] - p[0] || 1), 0, 1)) - lo) / w);
+      }
+      return { a, v, base: (d.base - lo) / w };
+    }
+    function colours() {
+      const css = getComputedStyle(document.documentElement), rgb = (n) => { const h = css.getPropertyValue(n).trim(); return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(','); };
+      col = { up: rgb('--up'), down: rgb('--down'), text: rgb('--text'), muted: rgb('--muted'), panel: rgb('--panel') };
+      light = document.documentElement.dataset.theme === 'light';
+    }
+
+    function ticks(d) {
+      const span = d.s[1] - d.s[0], hop = span > 43200 ? 4 : span > 25000 ? 2 : 1;
+      hours = [];
+      for (let t = Math.ceil(d.s[0] / 3600) * 3600, n = 0; t <= d.s[1]; t += 3600, n++) hours.push([(t - d.s[0]) / span, n % hop ? '' : ny(t).replace(':00', '')]);
+      font = '10.5px ' + getComputedStyle(tile).fontFamily;
+    }
+
+    // Where the stage goes: above the tile if there is room between the bars, otherwise on the side with more.
+    // On opening, the page scrolls a little if that makes it fit; on a short screen the wall is lower as well.
+    function place(opening) {
+      const b = board.getBoundingClientRect(), t = tile.getBoundingClientRect(), sp = $('.tile-spark', tile).getBoundingClientRect();
+      const vw = document.documentElement.clientWidth, w = Math.min(600, vw - 12), th = t.height, full = Math.min(165, w * 0.36);
+      const news = $('#newsRibbon'), foot = getComputedStyle(news).position === 'fixed' ? news.getBoundingClientRect().top : window.innerHeight;   // on a phone the headlines scroll with the page
+      const room = [t.top - $('.topbar').getBoundingClientRect().bottom, foot - t.bottom];
+      const need = [full + 222, full + 262], above = room[0] >= need[0] || need[0] - room[0] <= need[1] - room[1], side = above ? 0 : 1;
+      const short = Math.max(0, need[side] - room[side]), move = opening ? Math.min(short, Math.max(0, room[1 - side] - 8)) : 0;
+      if (move > 2) window.scrollBy({ top: above ? -move : move, behavior: still.matches ? 'auto' : 'smooth' });
+      const H = full - clamp(opening ? short - move : S ? S.full - S.H : 0, 0, full * 0.45), cy = above ? H + 98 : th + H + 106, h = above ? cy + 124 + th : cy + 112;
+      const left = clamp(t.left + t.width / 2 - w / 2, 6, vw - w - 6), top = above ? t.bottom - h : t.top;
+      box.style.cssText = `left:${left - b.left - board.clientLeft}px;top:${top - b.top - board.clientTop}px;width:${w}px;height:${h}px;--holo-top:${above ? 4 : th + 10}px`;
+      board.style.setProperty('--lit', `var(--${data.up ? 'up' : 'down'})`);
+      $('#desk').classList.toggle('dimmed', top < $('.intro').getBoundingClientRect().bottom);   // the lights go down on whatever it floats over
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = w * dpr; cv.height = h * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      S = { w, h, above, cx: w / 2, cy, R: Math.min(205, w * 0.39), H, full, tx: t.left + t.width / 2 - left, ty: sp.top + sp.height / 2 - top, tw: t.width, sl: sp.left - left, st: sp.top - top, sw: sp.width, sh: sp.height };
+    }
+
+    // One point of the wall: angle in the arc (0 to 1), height, radius. Gives screen x, y and how near it is.
+    function at(a, y, r) {
+      const f = (a - 0.5) * ARC + yaw, X = r * Math.sin(f), Z = r * Math.cos(f), p = 0.3 + tilt, s = 820 / (820 - Z * Math.cos(p) - y * Math.sin(p));
+      return [S.cx + X * s, S.cy + (Z * Math.sin(p) - y * Math.cos(p)) * s, Math.cos(f)];
+    }
+    // The same point while it is still on its way up from the tile's own little line.
+    function rise(a, v, y, r) {
+      const p = at(a, y, r);
+      if (k === 1) return p;
+      return [mix(S.sl + a * S.sw, p[0], k), mix(S.st + (22 - v * 20) / 24 * S.sh, p[1], k), p[2]];
+    }
+
+    function draw() {
+      const { w, h } = S, on = clamp(k, 0, 1), glow = light ? 'source-over' : 'lighter', lit = data.up ? col.up : col.down;
+      c.globalCompositeOperation = 'source-over';
+      c.clearRect(0, 0, w, h);
+      // A soft patch of the panel colour keeps the chart readable over whatever it floats on.
+      c.save(); c.translate(S.cx, S.cy - 45); c.scale(1, 0.56);
+      let g = c.createRadialGradient(0, 0, 40, 0, 0, w * 0.5);
+      g.addColorStop(0, `rgba(${col.panel},${0.95 * on})`); g.addColorStop(0.8, `rgba(${col.panel},${0.9 * on})`); g.addColorStop(1, `rgba(${col.panel},0)`);
+      c.fillStyle = g; c.fillRect(-w, -w, 2 * w, 2 * w); c.restore();
+
+      // Beam: from the tile up to the ring the chart stands on.
+      const flick = still.matches ? 1 : 0.92 + 0.08 * Math.sin(clock * 23) * Math.sin(clock * 7.3), L = at(0.5 - (Math.PI / 2 + yaw) / ARC, FLOOR, S.R), Q = at(0.5 + (Math.PI / 2 - yaw) / ARC, FLOOR, S.R);
+      g = c.createLinearGradient(0, S.ty, 0, S.cy);
+      g.addColorStop(0, `rgba(${lit},${(light ? 0.3 : 0.4) * on * flick})`); g.addColorStop(1, `rgba(${lit},0.03)`);
+      c.globalCompositeOperation = glow; c.fillStyle = g;
+      c.beginPath(); c.moveTo(S.tx - S.tw * 0.42, S.ty); c.lineTo(S.tx + S.tw * 0.42, S.ty); c.lineTo(Q[0], Q[1]); c.lineTo(L[0], L[1]); c.fill();
+
+      // The ring, with a tick for each hour of the session.
+      const ring = (r, al, lw) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const p = at(i / 72 * TAU / ARC, FLOOR, r); c[i ? 'lineTo' : 'moveTo'](p[0], p[1]); } c.strokeStyle = `rgba(${lit},${al * on})`; c.lineWidth = lw; c.stroke(); };
+      ring(S.R, 0.6, 1.4); ring(S.R * 1.07, 0.22, 1); ring(S.R * 0.6, 0.12, 1);
+      c.globalCompositeOperation = 'source-over'; c.font = font; c.textAlign = 'center';
+      for (const [a, name] of hours) {
+        const p = at(a, FLOOR, S.R), q = at(a, FLOOR, S.R * 1.07), al = clamp(p[2] + 0.35, 0, 1) * on;
+        c.strokeStyle = `rgba(${col.muted},${al})`; c.lineWidth = 1; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
+        if (name && p[2] > 0.25) { const m = at(a, FLOOR, S.R * 1.17); c.fillStyle = `rgba(${col.muted},${al})`; c.fillText(name, m[0], m[1] + 4); }
+      }
+
+      // The wall: panes between the line and yesterday's close, far ones first.
+      const top = [], foot = [], inn = [], H = S.H;
+      for (let i = 0; i < N; i++) {
+        const a = cur.a[i], v = cur.v[i];
+        top.push(rise(a, v, v * H, S.R)); foot.push(rise(a, cur.base, cur.base * H, S.R)); inn.push(rise(a, v, v * H, S.R - 18));
+      }
+      const upto = Math.floor(seen * (N - 1)), order = [];
+      for (let i = 0; i < upto; i++) order.push(i);
+      order.sort((x, y) => top[x][2] - top[y][2]);
+      c.globalCompositeOperation = glow;
+      for (const i of order) {
+        const p = top[i], q = top[i + 1], b = foot[i], d = foot[i + 1], m = inn[i], n = inn[i + 1], near = 0.45 + 0.55 * clamp((p[2] + 1) / 2, 0, 1);
+        const rgb = (cur.v[i] + cur.v[i + 1]) / 2 >= cur.base ? col.up : col.down, quad = (A, B, C, D, al) => { c.fillStyle = `rgba(${rgb},${al * near})`; c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.lineTo(C[0], C[1]); c.lineTo(D[0], D[1]); c.fill(); };
+        quad(p, q, d, b, (i % 2 ? 0.24 : 0.3) * flick);
+        quad(p, q, n, m, 0.5);
+        c.strokeStyle = `rgba(${rgb},${0.28 * near})`; c.lineWidth = 7; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
+        c.strokeStyle = light ? `rgba(${rgb},${near})` : `rgba(${col.text},${0.95 * near})`; c.lineWidth = 2; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
+      }
+      // Yesterday's close, dotted along the wall.
+      c.globalCompositeOperation = 'source-over'; c.setLineDash([2, 4]); c.strokeStyle = `rgba(${col.text},${0.55 * on})`; c.lineWidth = 1; c.beginPath();
+      for (let i = 0; i <= 40; i++) { const p = rise(i / 40, cur.base, cur.base * H, S.R); c[i ? 'lineTo' : 'moveTo'](p[0], p[1]); }
+      c.stroke(); c.setLineDash([]);
+
+      // The bead, with a drop line to the ring. While the line is first drawn, the bead leads it.
+      const bp = beadPos();
+      if (bp) {
+        const f = at(bp.a, FLOOR, S.R);
+        c.strokeStyle = `rgba(${col.text},${0.5 * on})`; c.beginPath(); c.moveTo(bp.p[0], bp.p[1]); c.lineTo(f[0], f[1]); c.stroke();
+        g = c.createRadialGradient(bp.p[0], bp.p[1], 0, bp.p[0], bp.p[1], 18); g.addColorStop(0, `rgba(${lit},0.8)`); g.addColorStop(1, `rgba(${lit},0)`);
+        c.fillStyle = g; c.beginPath(); c.arc(bp.p[0], bp.p[1], 18, 0, TAU); c.fill();
+        c.fillStyle = `rgb(${light ? col.panel : col.text})`; c.strokeStyle = `rgb(${lit})`; c.lineWidth = 2; c.beginPath(); c.arc(bp.p[0], bp.p[1], 5, 0, TAU); c.fill(); c.stroke();
+      }
+      c.globalCompositeOperation = glow;
+      for (const s of bits) { c.fillStyle = `rgba(${s.c},${s.life})`; c.fillRect(s.x, s.y, 2.2, 2.2); }
+    }
+    function beadPos() {
+      const a = seen < 1 ? mix(cur.a[0], cur.a[N - 1], seen) : beadAt, u = clamp((a - cur.a[0]) / (cur.a[N - 1] - cur.a[0]), 0, 1) * (N - 1), i = Math.min(N - 2, Math.floor(u)), v = mix(cur.v[i], cur.v[i + 1], u - i);
+      return { a, p: rise(a, v, v * S.H, S.R) };
+    }
+
+    function frame(t) {
+      const dt = Math.min(0.033, (t - last) / 1000 || 0.016); last = t; clock += dt;
+      // Up and down on a spring; the line draws itself on the way.
+      if (still.matches) { k = leaving ? 0 : 1; seen = 1; }
+      else {
+        const goal = leaving ? 0 : 1; kv += ((goal - k) * (leaving ? 190 : 120) - kv * (leaving ? 27 : 15)) * dt; k += kv * dt;
+        if (Math.abs(goal - k) < 0.002 && Math.abs(kv) < 0.02) { k = goal; kv = 0; }
+        if (!leaving && k > 0.5) seen = Math.min(1, seen + dt / 0.95);
+      }
+      if (leaving && k <= 0.02) return shut();
+      if (morph < 1) { morph = still.matches ? 1 : Math.min(1, morph + dt / 0.45); const e = 1 - Math.pow(1 - morph, 3); cur = { a: to.a.map((v, i) => mix(from.a[i], v, e)), v: to.v.map((v, i) => mix(from.v[i], v, e)), base: mix(from.base, to.base, e) }; }
+      const goal = data.p[bead] ? (data.p[bead][0] - data.s[0]) / (data.s[1] - data.s[0]) : 1;
+      beadAt = still.matches ? goal : mix(beadAt, goal, 1 - Math.exp(-dt * 26));
+      if (!(drag && drag.turn)) {
+        if (still.matches) { yaw = 0; vy = 0; tilt = 0; }
+        else {
+          yaw += vy * dt; vy *= Math.exp(-dt * 1.1);
+          // Once it has run down, it swings round to face you and rocks gently there.
+          if (Math.abs(vy) < 2.4) { const home = Math.round(yaw / TAU) * TAU + (hover || document.activeElement === cv && cv.matches(':focus-visible') ? 0 : 0.1 * Math.sin(clock * 0.8)); vy += ((home - yaw) * 11 - vy * 3.2) * dt; }
+          vt += (-tilt * 60 - vt * 9) * dt; tilt += vt * dt;
+        }
+      }
+      if (Math.abs(vy) > 8 && bits.length < 70 && !still.matches) for (let n = 0; n < 2; n++) { const i = Math.floor(Math.random() * N), p = at(cur.a[i], cur.v[i] * S.H, S.R); bits.push({ x: p[0], y: p[1], vx: vy * 16 * p[2] + (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 70, life: 0.9, c: cur.v[i] >= cur.base ? col.up : col.down }); }
+      bits = bits.filter((s) => { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 170 * dt; s.life -= dt * 1.3; return s.life > 0; });
+      draw();
+      // With reduced motion nothing moves by itself, so one frame per change is enough.
+      raf = still.matches && !leaving ? 0 : requestAnimationFrame(frame);
+    }
+    const wake = () => { if (!raf && tile && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+
+    function read() {
+      const q = data.p[bead], v = q[1];
+      const price = fmtPx({ kind: data.yield ? 'yield' : 'price' }, v), moved = change(v);
+      pxEl.innerHTML = `${esc(price)} <i class="${v >= data.base ? 'up' : 'down'}">${esc(moved)}</i>`;
+      atEl.textContent = `${data.sym} · ${ny(q[0])} ET`; atEl.insertAdjacentHTML('beforeend', ` <em>${esc(data.since)}</em>`);
+      cv.setAttribute('aria-valuenow', bead); cv.setAttribute('aria-valuetext', `${ny(q[0])} New York time, ${price}, ${moved} ${data.since.replace('vs', 'against the')}`);
+    }
+    // Opens the chart on a tile. False means there is no day line for it, and the caller opens the quote sheet instead.
+    function open(el) {
+      if (el === tile && !leaving) { close(); return true; }
+      const day = dayOf(el.dataset.sheet);
+      if (!day) { close(); return false; }
+      const swap = tile && !leaving;
+      if (tile) tile.classList.remove('lit');
+      tile = el; data = day;
+      colours(); ticks(data); to = shape(data);
+      if (swap) { from = cur; morph = 0; seen = 1; vy = clamp(vy, -0.8, 0.8) + 0.6; }   // already up: melt into the new line with a slight nudge, well short of a free spin
+      else { cur = from = to; morph = 1; k = 0; kv = 0; seen = 0; yaw = -0.9; vy = 0; tilt = 0; bits = []; }
+      leaving = false; bead = data.p.length - 1; beadAt = swap ? beadAt : 1;
+      box.hidden = false; box.classList.remove('leaving');
+      place(true); read();
+      board.classList.add('has-holo'); tile.classList.add('lit');
+      cv.setAttribute('aria-label', data.sym + ' day chart. Left and right arrows move through the day, Shift with an arrow spins it, Escape closes it.');
+      cv.setAttribute('aria-valuemax', data.p.length - 1);
+      cv.focus({ preventScroll: true });
+      wake();
+      return true;
+    }
+    function close() { if (!tile || leaving) return; leaving = true; drag = null; box.classList.add('leaving'); box.classList.remove('is-drag'); board.classList.remove('has-holo'); $('#desk').classList.remove('dimmed'); if (box.contains(document.activeElement)) tile.focus({ preventScroll: true }); wake(); }
+    function shut() { cancelAnimationFrame(raf); raf = 0; box.hidden = true; tile.classList.remove('lit'); tile = null; leaving = false; k = 0; }
+
+    // The point of the day nearest the pointer, among the parts of the wall that face you.
+    function nearest(x, y) {
+      let best = -1, dist = 1e9;
+      data.p.forEach((q, i) => { const a = (q[0] - data.s[0]) / (data.s[1] - data.s[0]), p = at(a, 0, S.R); if (p[2] < 0.05) return; const d = Math.abs(p[0] - x); if (d < dist) { dist = d; best = i; } });
+      return best;
+    }
+    const spot = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const onWall = (x, y) => Math.abs(x - S.cx) < S.R * 1.3 && y > S.cy - S.H - 50 && y < S.cy + S.R * 0.5;
+    const toBead = (i) => { if (i >= 0 && i !== bead) { bead = i; read(); } wake(); };
+
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.button || !tile || leaving) return;
+      const [x, y] = spot(e), b = beadPos().p, onBead = Math.hypot(x - b[0], y - b[1]) < (e.pointerType === 'mouse' ? 14 : 28);
+      drag = { id: e.pointerId, x, y, x0: x, y0: y, t: e.timeStamp, turn: !onBead && onWall(x, y), bead: onBead, far: false };
+      if (drag.turn || drag.bead) { cv.setPointerCapture(e.pointerId); if (drag.turn) { vy = 0; box.classList.add('is-drag'); } }
+      wake();
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!tile || leaving) return;
+      const [x, y] = spot(e);
+      if (drag && e.pointerId === drag.id) {
+        if (Math.hypot(x - drag.x0, y - drag.y0) > 5) drag.far = true;
+        if (drag.bead) return toBead(nearest(x, y));
+        if (drag.turn) {
+          const dt = Math.max(0.004, (e.timeStamp - drag.t) / 1000), dx = (x - drag.x) / (S.R * 0.9);
+          yaw += dx; tilt = clamp(tilt + (y - drag.y) * 0.004, -0.25, 0.75); vy = mix(vy, clamp(dx / dt, -26, 26), 0.45);
+          drag.x = x; drag.y = y; drag.t = e.timeStamp;
+          return wake();
+        }
+        return;
+      }
+      if (e.pointerType !== 'mouse') return;
+      hover = onWall(x, y); cv.classList.toggle('off', !hover);
+      const b = beadPos().p; cv.classList.toggle('on-bead', hover && Math.hypot(x - b[0], y - b[1]) < 14);
+      if (hover && seen === 1 && Math.abs(vy) < 3) toBead(nearest(x, y));
+    });
+    const drop = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag, [x, y] = spot(e); drag = null; box.classList.remove('is-drag');
+      if (e.type === 'pointerup' && !d.far) {
+        if (d.turn) toBead(nearest(x, y));
+        else if (!d.bead) { const el = document.elementsFromPoint(e.clientX, e.clientY).map((n) => n.closest('.tile')).find(Boolean); if (!el) close(); else if (!open(el)) openSheet(el.dataset.sheet, el); }   // a tap beside the chart goes to the tile underneath, or closes it
+      }
+      if (e.timeStamp - d.t > 90) vy = 0;   // held still before letting go: no throw
+      wake();
+    };
+    cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
+    cv.addEventListener('pointerleave', () => { if (hover && !drag) { hover = false; toBead(data ? data.p.length - 1 : -1); } });
+    cv.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -1e9, End: 1e9 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      if (e.shiftKey && Math.abs(step) === 1) { if (!still.matches) vy += step * 11; return wake(); }
+      toBead(clamp(bead + step, 0, data.p.length - 1));
+    });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    $('#holoX').addEventListener('click', close);
+    $('#holoSheet').addEventListener('click', () => { const el = tile; close(); if (el) openSheet(el.dataset.sheet, el); });
+    document.addEventListener('pointerdown', (e) => { if (tile && !box.contains(e.target) && !e.target.closest('#boardBody .tile')) close(); });
+    addEventListener('resize', () => { if (tile) { place(); wake(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else wake(); });
+    if ('IntersectionObserver' in window) new IntersectionObserver((en) => { if (!en[0].isIntersecting && tile) { close(); shut(); } }).observe(board);
+
+    // Tiles lean toward the mouse.
+    tiles.addEventListener('pointermove', (e) => {
+      const el = e.pointerType === 'mouse' && e.target.closest('.tile'); if (!el) return;
+      const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.classList.add('lean');
+      for (const [n, v] of [['--mx', x * 100 + '%'], ['--my', y * 100 + '%'], ['--ry', (x - 0.5) * 16 + 'deg'], ['--rx', (0.5 - y) * 16 + 'deg']]) tiles.style.setProperty(n, v);
+    });
+    tiles.addEventListener('pointerout', (e) => { const el = e.target.closest('.tile'); if (el && !el.contains(e.relatedTarget)) el.classList.remove('lean'); });
+
+    // Called when the board is redrawn, new day lines arrive or the theme changes. An open chart takes on the new
+    // line, and its tile is found again if the board was rebuilt.
+    function sync() {
+      if (!tile || leaving) return;
+      if (!tile.isConnected) {
+        const el = $$('.tile', tiles).find((x) => x.dataset.sheet === data.sym);
+        if (!el) { close(); return; }
+        tile = el; tile.classList.add('lit'); place();
+      }
+      colours();
+      const day = dayOf(data.sym);
+      if (day && (day.p !== data.p || day.yield !== data.yield)) {
+        const latest = bead === data.p.length - 1;
+        from = cur; to = shape(day); morph = 0; data = day;
+        bead = latest ? day.p.length - 1 : Math.min(bead, day.p.length - 1);
+        board.style.setProperty('--lit', `var(--${day.up ? 'up' : 'down'})`);
+        cv.setAttribute('aria-valuemax', day.p.length - 1);
+        ticks(day); read();
+      }
+      wake();
+    }
+    return { open, sync };
+  })();
 
   // ───────────────────────── Hero hoop ─────────────────────────
   // A ring of today's names hung on the identity card. On a wide card it wraps the lower-left corner at
@@ -2062,7 +2375,7 @@
       const k = quotes().filter((q) => Number(q.price) > 0).map((q) => q.symbol).join(',');
       if (k !== key) { key = k; build(); } else { items.forEach(fill); readSync(); }
     }
-    return { sync, trial };
+    return { sync };
   })();
 
   // ───────────────────────── Command line ─────────────────────────
@@ -2233,6 +2546,7 @@
     document.documentElement.setAttribute('data-theme', next);
     try { localStorage.setItem('theme', next); } catch (e) {}
     syncThemeButton();
+    holo.sync();
   });
 
   // ───────────────────────── Clicks ─────────────────────────
@@ -2245,7 +2559,7 @@
       return;
     }
     const tile = e.target.closest('[data-sheet]');
-    if (tile) { openSheet(tile.dataset.sheet, tile); return; }
+    if (tile) { if (!tile.closest('#boardBody') || !holo.open(tile)) openSheet(tile.dataset.sheet, tile); return; }
     const opener = e.target.closest('[data-open]');
     if (opener) {
       if (sheet.open) sheet.close();
