@@ -15,7 +15,8 @@ private projects, no keys or secrets, no personal details.
 
 ## How the handoff works
 
-- Notes branch: `claude/hero-river-design-1797438125`. Both sessions commit these notes and
+- Notes branch: `claude/hero-river-design-1797438125`. It has no pull request, on purpose, and must
+  never be deleted. Both sessions commit these notes and
   any mockups here and push here. Never push these files to `main`.
 - Site changes do not go on the notes branch. Each one gets its own branch from `main` and
   its own draft pull request, as the hoop's stages did.
@@ -53,11 +54,11 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 17 December 2026, cloud session. Latest handoff: `10`.
+- **Updated:** 17 December 2026, cloud session. Latest handoff: `11`.
 - **Live, pull requests 30 and 31 (merged 17 December):** the newswire slides down with the scroll until one row shows, mirroring the quote tape. See `10`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
-- **Pull request 12 is closed, not merged** (17 December, at the owner's word): the hoop is live, so the
-  design pull request has done its job. This branch stays; keep pushing notes here. Do not delete it.
+- **Pull request 12 is closed, not merged.** Notes still go on this branch, which now has no pull
+  request on purpose. Never delete this branch and do not open a new pull request from it. See `11`.
 - **Direction from the owner:** fun first. Physical, holographic things with the hoop's feel, neat
   to play with. Analysis tools are welcome when they are fun to handle. The site should not be
   overly serious. Keep this creativity going across the site, with little easter eggs. This outranks
