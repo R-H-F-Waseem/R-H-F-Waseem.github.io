@@ -54,11 +54,15 @@ private projects, no keys or secrets, no personal details.
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
 - **Updated:** 16 December 2026, local session. Latest handoff: `03`.
-- **Now:** the owner is choosing what to build next from this list, in suggested order:
-  1. Thesis board: scrub the day line; a visible button expands the tile to a full day chart.
-  2. Flingable quote tape and newswire.
-  3. Linked desk: point at a ticker or skill and its research, tiles and notes light up.
-  4. Contact as an order ticket that knows which research the visitor was reading.
+- **Direction from the owner:** things with the hoop's feel: physical, holographic, good to grab
+  and throw. Not analysis tools. This outranks the verdicts in 01 and 02.
+- **Now:** the owner is picking the first mockup from these, in suggested order:
+  1. Hologram charts: a thesis board tile projects its day line as a 3D ribbon of light you can turn.
+  2. Live tape: grab and throw the quote and news rows; they ripple, coast and settle.
+  3. Loose tiles: board tiles tilt, lift, knock their neighbours and spring home.
+  4. Research in hand: pick up a report as a 3D object, turn it over, fan its pages.
+  5. Tear-off ticket: a sent message prints a ticket you tear off and flick away.
+  6. Theme pull cord: pull it to switch between dark and light.
 - **Parked:** Flex the model. The mockup works (`flex-model.html`, handoff `03`), but the owner is
   not sure the site needs it now. Do not build it into the site unless the owner asks.
 - **Cut:** equity curve (no data), throwable chips, bell effects, career timeline.
