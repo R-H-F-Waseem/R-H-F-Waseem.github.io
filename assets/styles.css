@@ -51,6 +51,7 @@
   --mini-h: calc(var(--row) + 1px);
   --tape-h: var(--mini-h);  /* one-line quotes that follow the page */
   --news-h: var(--rib-h);   /* fixed news ribbon */
+  --news-pad: var(--news-h); /* room kept under the page: one line once the headlines shrink */
   --bar-h: 52px;
   --gutter: clamp(16px, 2.2vw, 28px);
 }
@@ -85,7 +86,7 @@ body {
   font-size: 15px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  padding-bottom: var(--news-h);
+  padding-bottom: var(--news-pad);
 }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
@@ -113,7 +114,13 @@ button { font: inherit; color: inherit; }
 .ribbon-mini .ribbon-tag { flex-direction: row; align-items: center; gap: 8px; width: auto; min-width: 108px; }
 .ribbon-mini .ribbon-tag b { font-size: 11.5px; }
 .ribbon-mini .rrow { flex: 1; min-width: 0; }
-.ribbon-news { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; border-top: 1px solid var(--line-strong); }
+.ribbon-news { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; border-top: 1px solid var(--line-strong); transition: transform 0.18s ease-out; }
+/* Scrolled down, the headlines shrink to one line as the quotes do: the three rows slide away below. */
+.ribbon-mini-news { top: auto; bottom: 0; z-index: 41; border-bottom: 0; border-top: 1px solid var(--line-strong); transform: translateY(100%); }
+.ribbon-mini-news .ribbon-tag { background: var(--text); color: var(--bg); }
+.news-tucked { --news-pad: var(--mini-h); }
+.news-tucked .ribbon-news { transform: translateY(100%); }
+.news-tucked .ribbon-news .rtrack { animation-play-state: paused; }
 .ribbon-tag {
   flex: none; width: 108px; display: flex; flex-direction: column; justify-content: center; gap: 3px;
   padding: 0 12px; line-height: 1.1; white-space: nowrap;
@@ -169,8 +176,8 @@ button { font: inherit; color: inherit; }
 .quotes-off .ribbon-quotes .rt-chev { transform: rotate(180deg); }
 .news-off .ribbon-news .rt-chev { transform: none; }
 .quotes-off { --tape-h: 0px; }
-.quotes-off .ribbon-mini { display: none; }
-.news-off { --news-h: var(--mini-h); }
+.quotes-off .ribbon-mini:not(.ribbon-mini-news), .news-off .ribbon-mini-news { display: none; }
+.news-off { --news-h: var(--mini-h); --news-pad: var(--mini-h); }
 /* Rows out of sight stop moving: the top ribbon once scrolled away, the one-line bar until shown. */
 .ribbon.is-away .rtrack, .ribbon-mini:not(.on) .rtrack { animation-play-state: paused; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -936,8 +943,8 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 /* Small or short screens: the ribbons stop following the page. */
 @media (max-width: 760px), (max-height: 560px) {
-  :root { --tape-h: 0px; --news-h: 0px; }
-  .news-off { --news-h: 0px; }
+  :root { --tape-h: 0px; --news-h: 0px; --news-pad: 0px; }
+  .news-off, .news-tucked { --news-h: 0px; --news-pad: 0px; }
   .ribbon-news { position: static; }
   .ribbon-mini { display: none; }
   .ribbon-news { border-top: 0; border-bottom: 1px solid var(--line-strong); }
@@ -1015,7 +1022,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .hoop-read.flick { animation: none; }
   html { scroll-behavior: auto; }
   .rtrack { animation: none; }
-  .ribbon-mini { transition: none; }
+  .ribbon-mini, .ribbon-news { transition: none; }
   .rt-chev { transition: none; }
   .sheet[open] { animation: none; }
   .live-dot { animation: none; }
