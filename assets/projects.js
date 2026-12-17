@@ -28,7 +28,7 @@ const projects = [
       { num: '$282', label: 'Implied Share Price (Adv. DCF)' },
       { num: '8.76%', label: 'WACC' },
       { num: '$25.1B', label: 'FY2025 Revenue Est.' },
-      { num: '5 peers', label: 'Comparable Companies' }
+      { num: '4 peers', label: 'Comparable Companies' }
     ],
     previewType: 'excel',
     file: 'downloads/Stryker_DCF_Model_HWaseem.xlsx'
