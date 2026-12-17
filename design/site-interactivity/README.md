@@ -54,8 +54,8 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 17 December 2026, cloud session. Latest handoff: `11`.
-- **Live, pull requests 30 and 31 (merged 17 December):** the newswire slides down with the scroll until one row shows, mirroring the quote tape. See `10`.
+- **Updated:** 17 December 2026, cloud session. Latest handoff: `12`.
+- **Live, pull requests 30 to 32 (merged 17 December):** both ribbons shrink to one row with the scroll: the headlines slide down, the quote tape pins its last row (markets). The one-line quote bar is gone. See `10` and `12`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
 - **Pull request 12 is closed, not merged.** Notes still go on this branch, which now has no pull
   request on purpose. Never delete this branch and do not open a new pull request from it. See `11`.
