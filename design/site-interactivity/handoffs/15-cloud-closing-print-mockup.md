@@ -40,3 +40,10 @@ no page errors. Frame rate while scrolling into the feed-out: 63 fps desktop (on
 
 Real Coinbase and relay (blocked from cloud machines); screen reader by ear; an actual early-close day
 (`tickClock()` still assumes 4 pm, so the session dot will say open until 4 pm on those days); Safari.
+
+## After the owner's first look
+
+- The perforated top edge is gone: it promised a tear that did not exist. Plain 2 px top rule instead.
+  The tear stays reserved for the submission slip (item 2). Stills in `closing-print/` re-shot.
+- The owner remembers an idea to tear a ticker off the tape and hang it at the side of the page. It is not
+  in these notes. Talked through, not started: see the cloud chat summary in the next handoff if it goes ahead.
