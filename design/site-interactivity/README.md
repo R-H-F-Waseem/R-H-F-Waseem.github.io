@@ -54,7 +54,9 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 17 December 2026, cloud session. Latest handoff: `12`.
+- **Updated:** 17 December 2026, cloud session. Latest handoff: `14`.
+- **Lower half, one task at a time (owner's rule):** 1. closing print with Night shift folded in, 2. submission
+  slip, 3. Guess the chart as an easter egg. Item 1 is being mocked up now. See `13` and `14`.
 - **Live, pull requests 30 to 32 (merged 17 December):** both ribbons shrink to one row with the scroll: the headlines slide down, the quote tape pins its last row (markets). The one-line quote bar is gone. See `10` and `12`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
 - **Pull request 12 is closed, not merged.** Notes still go on this branch, which now has no pull
