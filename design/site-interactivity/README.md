@@ -53,16 +53,17 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 16 December 2026, local session. Latest handoff: `03`.
-- **Direction from the owner:** things with the hoop's feel: physical, holographic, good to grab
-  and throw. Not analysis tools. This outranks the verdicts in 01 and 02.
-- **Now:** the owner is picking the first mockup from these, in suggested order:
-  1. Hologram charts: a thesis board tile projects its day line as a 3D ribbon of light you can turn.
-  2. Live tape: grab and throw the quote and news rows; they ripple, coast and settle.
-  3. Loose tiles: board tiles tilt, lift, knock their neighbours and spring home.
-  4. Research in hand: pick up a report as a 3D object, turn it over, fan its pages.
-  5. Tear-off ticket: a sent message prints a ticket you tear off and flick away.
-  6. Theme pull cord: pull it to switch between dark and light.
+- **Updated:** 16 December 2026, local session. Latest handoff: `04`.
+- **Direction from the owner:** fun first. Physical, holographic things with the hoop's feel, neat
+  to play with. Analysis tools are welcome when they are fun to handle. The site should not be
+  overly serious. This outranks the verdicts in 01 and 02.
+- **Now:** hologram charts are a working mockup, `hologram-charts.html`, waiting for approval.
+- **Ideas after that:**
+  1. Live tape: grab and throw the quote and news rows; they ripple, coast and settle.
+  2. Loose tiles: board tiles lift, knock their neighbours and spring home.
+  3. Research in hand: pick up a report as a 3D object, turn it over, fan its pages.
+  4. Tear-off ticket: a sent message prints a ticket you tear off and flick away.
+  5. Theme pull cord: pull it to switch between dark and light.
 - **Parked:** Flex the model. The mockup works (`flex-model.html`, handoff `03`), but the owner is
   not sure the site needs it now. Do not build it into the site unless the owner asks.
 - **Cut:** equity curve (no data), throwable chips, bell effects, career timeline.
