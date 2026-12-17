@@ -2695,7 +2695,7 @@
         ready = true;
         slipEl.classList.add('is-ready');
         const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60));
-        idle(() => cloth.prepaint());
+        idle(() => paper.prepaint());
       }, wait == null ? 900 : wait);
     }
 
@@ -2781,6 +2781,7 @@
       st.held = true;
       st.ok = form.checkValidity();
       slipEl.classList.add('is-held');
+      if (!still.matches) paper.show();
       run();
     }
     // The sheet's untransformed top-left corner on screen. Measured once per grab, then kept in page
@@ -2848,7 +2849,8 @@
       const t = at(s, [0, 0]);
       const lift = s.free ? Math.max(-14, Math.min(14, s.V[1] * 0.012)) : Math.max(0, Math.min(12, (s.pull ? s.pull[1] : 0) / KP * 0.25));
       const yaw = s.free ? Math.max(-18, Math.min(18, -s.V[0] * 0.012)) : 0;
-      s.el.style.transform = `translate3d(${t[0].toFixed(2)}px, ${t[1].toFixed(2)}px, 0) rotate(${s.th.toFixed(4)}rad) rotateX(${lift.toFixed(2)}deg) rotateY(${yaw.toFixed(2)}deg)`;
+      if (paper.on) paper.draw(s);
+      else s.el.style.transform = `translate3d(${t[0].toFixed(2)}px, ${t[1].toFixed(2)}px, 0) rotate(${s.th.toFixed(4)}rad) rotateX(${lift.toFixed(2)}deg) rotateY(${yaw.toFixed(2)}deg)`;
       if (!s.free) drawPerf(s, strain);
     }
 
@@ -2866,8 +2868,11 @@
         paint(strain);
         if (st.free && !st.held && gone()) { finishFlight(); return; }
         // An attached sheet at rest stops the loop; nothing runs while nothing moves.
-        if (!st.free && !st.held && Math.abs(st.om) < 0.002 && Math.hypot(st.V[0], st.V[1]) < 0.5) {
+        if (!st.free && !st.held && Math.abs(st.om) < 0.002 && Math.hypot(st.V[0], st.V[1]) < 0.5 && (st.L || 0) < 0.5) {
+          // At rest: the real form comes back (moved to where the paper lies, if it is half torn).
+          if (paper.on) { paper.hide(); paint(null); }
           if (!broken.some(Boolean)) { form.style.transform = ''; st = null; drawPerf(null); }
+          if (askAfter) { askAfter = false; form.reportValidity(); }
           return;
         }
         raf = requestAnimationFrame(tick);
@@ -2885,6 +2890,14 @@
     // Torn free: the real form stays put (hidden) and a stand-in sheet carries on in the hand.
     function detach() {
       const s = st;
+      if (paper.on) {
+        s.free = true; s.since = performance.now();
+        drawPerf(s);
+        if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {}
+        if (still.matches) { paper.hide(true); st = null; }
+        send();
+        return;
+      }
       const ghost = form.cloneNode(true);
       ghost.removeAttribute('id');
       ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
@@ -2902,27 +2915,25 @@
       send();
     }
     function finishFlight() {
-      if (st && st.el !== form) st.el.remove();
+      if (paper.on) paper.hide(busy);
+      else if (st && st.el !== form) st.el.remove();
       st = null;
     }
+    let askAfter = false;
 
 
-    // ── Bending paper (WebGL) ──
-    // Grabbed, the slip turns into a mesh of points in 3D: nearly unstretchable, a little stiff to bend,
-    // pinned to the perforation along its top row, one pin per fibre. The hand pinches a point and lifts it
-    // off the page, so the paper curls up around it. A pin lets go when the paper pulls on it harder than
-    // that fibre's strength, so the tear starts under the hand. Drawn with perspective, light falling across
-    // the curl, its plain back when it flips, and a shadow that separates as it lifts. Without WebGL the
-    // rigid sheet above is used instead.
-    const cloth = (() => {
-      const COLS = N, ITER = 14, SUB = 2, DAMP = 0.992, GRAV = 1100, LIFT = 22, GIVE = 0.34;
+    // ── Paper, drawn (WebGL) ──
+    // While the slip is handled it is drawn rather than laid out, so it can bend. Paper bends one way at a
+    // time, in one smooth roll: between the hand and the perforation runs a fold line, and the paper past it
+    // rolls up around a wide cylinder, always toward the viewer, never back into the page. Pull harder and
+    // more of it rolls; let go and it lies flat again. Flying, the trailing edge lifts a little in the air.
+    // The sheet's motion is the rigid physics above. At rest (even half torn) the real form comes back.
+    // Without WebGL the rigid sheet is moved by a CSS transform instead.
+    const paper = (() => {
+      const COLS = 40, RAD = 62, PHIMAX = Math.PI * 0.72;
       let cv = null, gl = null, prog = null, bufP = null, bufUV = null, bufL = null, bufI = null, tex = null, nIdx = 0;
-      let ok = null;
-      let ROWS = 0, n = 0, P, Q, R0, UV, L, cons, nc, dx = 0, dy = 0;
-      let origin = [0, 0];                    // page coordinates of the sheet's rest top-left corner
-      let held = -1, target = [0, 0, 0], lift = 0, free = false, active = false, raf = 0, last = 0, valid = true, since = 0;
-      let strainNow = null, backRGB = [0.8, 0.8, 0.8], vw = 0, vh = 0, askAfter = false;
-
+      let ok = null, on = false, ROWS = 0, n = 0, Wm = 0, Hm = 0, POS = null, L = null, LOC = null;
+      let backRGB = [0.8, 0.8, 0.8], vw = 0, vh = 0;
       function canGL() {
         if (ok !== null) return ok;
         try {
@@ -2969,13 +2980,15 @@
       // Painted ahead of time, while the writer pauses, so grabbing it costs nothing; repainted if stale.
       let cache = null;
       function prepaint() {
-        if (!canGL() || active) return;
-        const r = form.getBoundingClientRect();
+        if (!canGL() || on) return;
+        const t0 = form.style.transform; form.style.transform = 'none';
+        const r = form.getBoundingClientRect(); form.style.transform = t0;
         if (!r.width) return;
         cache = { key: key(), c: render(r), w: r.width, h: r.height };
       }
       const key = () => fields.map((f) => f.box.value).join('\u0000') + '|' + form.offsetWidth + 'x' + form.offsetHeight + '|' + document.documentElement.dataset.theme;
       function paint() {
+        const t0 = form.style.transform; form.style.transform = 'none';
         const r = form.getBoundingClientRect();
         const c = cache && cache.key === key() ? cache.c : render(r);
         const dpr = c.width / r.width;
@@ -2986,6 +2999,7 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        form.style.transform = t0;
         return r;
       }
       function render(r) {
@@ -3038,133 +3052,22 @@
       }
 
       function build(r) {
-        const w = r.width, h = r.height;
-        ROWS = Math.max(6, Math.round((COLS - 1) * h / w) + 1);
-        n = COLS * ROWS; dx = w / (COLS - 1); dy = h / (ROWS - 1);
-        P = new Float32Array(n * 3); Q = new Float32Array(n * 3); R0 = new Float32Array(n * 2); UV = new Float32Array(n * 2); L = new Float32Array(n);
-        origin = [r.left + window.scrollX, r.top + window.scrollY];
+        Wm = r.width; Hm = r.height;
+        ROWS = Math.max(8, Math.round((COLS - 1) * Hm / Wm) + 1);
+        n = COLS * ROWS;
+        POS = new Float32Array(n * 3); L = new Float32Array(n); LOC = new Float32Array(n * 2);
+        const UV = new Float32Array(n * 2);
         for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
           const k = j * COLS + i;
-          P[k * 3] = Q[k * 3] = R0[k * 2] = i * dx; P[k * 3 + 1] = Q[k * 3 + 1] = R0[k * 2 + 1] = j * dy; P[k * 3 + 2] = Q[k * 3 + 2] = 0;
+          LOC[k * 2] = (i / (COLS - 1)) * Wm; LOC[k * 2 + 1] = (j / (ROWS - 1)) * Hm;
           UV[k * 2] = i / (COLS - 1); UV[k * 2 + 1] = j / (ROWS - 1);
         }
-        // Constraints: [a, b, rest length, stiffness]. Edges and diagonals keep it from stretching; links two
-        // apart resist bending, which is what makes it paper rather than cloth.
-        const list = [];
-        const add = (a, b, k) => { const ax = R0[a * 2] - R0[b * 2], ay = R0[a * 2 + 1] - R0[b * 2 + 1]; list.push(a, b, Math.hypot(ax, ay), k); };
-        for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
-          const k = j * COLS + i;
-          if (i + 1 < COLS) add(k, k + 1, 1);
-          if (j + 1 < ROWS) add(k, k + COLS, 1);
-          if (i + 1 < COLS && j + 1 < ROWS) { add(k, k + COLS + 1, 0.9); add(k + 1, k + COLS, 0.9); }
-          if (i + 2 < COLS) add(k, k + 2, 0.9);
-          if (j + 2 < ROWS) add(k, k + 2 * COLS, 0.9);
-          if (i + 4 < COLS) add(k, k + 4, 0.45);           // longer reach: paper curls in wide arcs, it does not crumple
-          if (j + 4 < ROWS) add(k, k + 4 * COLS, 0.45);
-          if (i + 2 < COLS && j + 2 < ROWS) { add(k, k + 2 * COLS + 2, 0.5); add(k + 2, k + 2 * COLS, 0.5); }
-        }
-        cons = new Float32Array(list); nc = list.length / 4;
         const idx = [];
         for (let j = 0; j + 1 < ROWS; j++) for (let i = 0; i + 1 < COLS; i++) { const k = j * COLS + i; idx.push(k, k + 1, k + COLS, k + 1, k + COLS + 1, k + COLS); }
         nIdx = idx.length;
         gl.bindBuffer(gl.ARRAY_BUFFER, bufUV); gl.bufferData(gl.ARRAY_BUFFER, UV, gl.STATIC_DRAW);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufI); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
       }
-
-      function nearest(px, py) {
-        let best = 0, bd = Infinity;
-        for (let k = 0; k < n; k++) { const d = (P[k * 3] - px) ** 2 + (P[k * 3 + 1] - py) ** 2; if (d < bd) { bd = d; best = k; } }
-        return best;
-      }
-
-      function grab(e) {
-        if (!canGL()) return false;
-        if (!active) {
-          measure();
-          const r = paint(); build(r);
-          if (!cv.parentNode) document.body.appendChild(cv);
-          size();
-          form.classList.add('is-away');
-          active = true; free = false; since = performance.now();
-        }
-        const px = e.clientX + window.scrollX - origin[0], py = e.clientY + window.scrollY - origin[1];
-        const k = nearest(px, py);
-        if (Math.hypot(P[k * 3] - px, P[k * 3 + 1] - py) > Math.max(dx, dy) * 1.2) return false; // missed the paper
-        held = k;
-        target = [px, py, 0]; lift = 0;
-        valid = form.checkValidity();
-        slipEl.classList.add('is-held');
-        loop();
-        return true;
-      }
-      function move(e) {
-        if (held < 0) return;
-        let px = e.clientX + window.scrollX - origin[0], py = e.clientY + window.scrollY - origin[1];
-        if (!free && !valid) {
-          // An unfinished slip will not tear: it bends, and the hand meets stiff resistance.
-          const hx = R0[held * 2], hy = R0[held * 2 + 1];
-          px = hx + (px - hx) * 0.3; py = hy + (py - hy) * 0.3;
-        }
-        target[0] = px; target[1] = py;
-        loop();
-      }
-      function release() {
-        if (held < 0) return;
-        held = -1;
-        slipEl.classList.remove('is-held');
-        if (!free && !valid) askAfter = true; // once it has settled back onto the page
-        loop();
-      }
-
-      function step(h) {
-        const g = GRAV * h * h;
-        if (held >= 0) lift += (LIFT - lift) * 0.12; else lift *= 0.9;
-        for (let k = 0; k < n; k++) {
-          const a = k * 3;
-          const vx = (P[a] - Q[a]) * DAMP, vy = (P[a + 1] - Q[a + 1]) * DAMP, vz = (P[a + 2] - Q[a + 2]) * DAMP;
-          Q[a] = P[a]; Q[a + 1] = P[a + 1]; Q[a + 2] = P[a + 2];
-          P[a] += vx; P[a + 1] += vy + g; P[a + 2] += vz;
-          if (free && held < 0) P[a + 2] += Math.sin(performance.now() / 180 + k * 0.37) * 0.04; // air catches it
-        }
-        const strain = new Float32Array(COLS);
-        for (let it = 0; it < ITER; it++) {
-          if (held >= 0) { const a = held * 3; P[a] = target[0]; P[a + 1] = target[1]; P[a + 2] = lift; }
-          for (let c = 0; c < nc; c++) {
-            const o = c * 4, i = cons[o] * 3, j = cons[o + 1] * 3;
-            const ex = P[j] - P[i], ey = P[j + 1] - P[i + 1], ez = P[j + 2] - P[i + 2];
-            const d = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-6;
-            const m = ((d - cons[o + 2]) / d) * 0.5 * cons[o + 3];
-            P[i] += ex * m; P[i + 1] += ey * m; P[i + 2] += ez * m;
-            P[j] -= ex * m; P[j + 1] -= ey * m; P[j + 2] -= ez * m;
-          }
-          for (let k = 0; k < n; k++) if (P[k * 3 + 2] < 0) P[k * 3 + 2] = 0; // it cannot go through the page
-          if (!free) {
-            // The pins along the perforation. How far the paper pulls each one away is that fibre's strain.
-            for (let i = 0; i < COLS; i++) {
-              if (broken[i]) continue;
-              const a = i * 3;
-              const sy = P[a + 1] - R0[i * 2 + 1], sx = P[a] - R0[i * 2], sz = P[a + 2];
-              if (it === ITER - 1) strain[i] = Math.max(0, sy) + 0.3 * Math.abs(sx) + 0.15 * sz;
-              P[a] = R0[i * 2]; P[a + 1] = R0[i * 2 + 1]; P[a + 2] = 0;
-            }
-          }
-        }
-        if (!free && held >= 0 && valid) {
-          let worst = -1, over = 0;
-          for (let i = 0; i < COLS; i++) if (!broken[i] && strain[i] - strength[i] * GIVE > over) { over = strain[i] - strength[i] * GIVE; worst = i; }
-          if (worst >= 0 && breaksThisFrame < 2) { broken[worst] = true; breaksThisFrame++; }
-          if (broken.every(Boolean)) tornFree();
-        }
-        strainNow = strain;
-      }
-
-      function tornFree() {
-        free = true; since = performance.now();
-        if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {}
-        if (still.matches) { end(); }
-        send();
-      }
-
       function size() {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         vw = document.documentElement.clientWidth; vh = window.innerHeight;
@@ -3172,28 +3075,86 @@
         cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
         gl.viewport(0, 0, cv.width, cv.height);
       }
+      function show() {
+        if (on || !canGL()) return on;
+        build(paint());
+        if (!cv.parentNode) document.body.appendChild(cv);
+        size();
+        form.classList.add('is-away');
+        on = true;
+        return true;
+      }
+      function hide(keepForm) {
+        if (!on) return;
+        on = false;
+        if (cv && cv.parentNode) cv.remove();
+        if (!keepForm) form.classList.remove('is-away');
+      }
+
+      // One roll of paper: where a point of the flat sheet ends up once the part past the fold line has
+      // rolled up around a cylinder of radius RAD. Returns [x, y, z] in the sheet's own coordinates.
+      function roll(x, y, g, nx, ny, len, out) {
+        const t = (x - g[0]) * nx + (y - g[1]) * ny + len;
+        if (t <= 0 || len <= 0.5) { out[0] = x; out[1] = y; out[2] = 0; return; }
+        const bx = x - nx * t, by = y - ny * t;
+        const tc = RAD * PHIMAX;
+        if (t <= tc) {
+          const ph = t / RAD, a = RAD * Math.sin(ph);
+          out[0] = bx + nx * a; out[1] = by + ny * a; out[2] = RAD * (1 - Math.cos(ph));
+        } else {
+          const a = RAD * Math.sin(PHIMAX), za = RAD * (1 - Math.cos(PHIMAX)), e = t - tc, c = Math.cos(PHIMAX);
+          out[0] = bx + nx * (a + c * e); out[1] = by + ny * (a + c * e); out[2] = za + Math.sin(PHIMAX) * e;
+        }
+      }
+      // How much curl the sheet wants now, eased toward it frame by frame.
+      function curl(s) {
+        let len = 0, dir = s.n || [0, 1];
+        if (s.held && s.g) {
+          const pull = s.pull ? Math.hypot(s.pull[0], s.pull[1]) / KP : 0;
+          len = Math.min(0.55 * Math.min(Wm, Hm), (s.free ? 95 : 46) + pull * (s.ok || s.free ? 2.4 : 0.8));
+          const dx = s.g[0] - Wm / 2, dy = s.g[1] - Hm / 2, m = Math.hypot(dx, dy) || 1;
+          dir = [dx / m, dy / m];
+        } else if (s.free) {
+          const sp = Math.hypot(s.V[0], s.V[1]);
+          len = Math.min(110, 30 + sp * 0.08);
+          if (sp > 30) { const v = rot(-s.th, -s.V[0], -s.V[1]); dir = [v[0] / sp, v[1] / sp]; } // the trailing edge lifts
+        }
+        s.L = (s.L || 0) + (len - (s.L || 0)) * 0.18;
+        const n0 = s.n || dir, nx = n0[0] + (dir[0] - n0[0]) * 0.2, ny = n0[1] + (dir[1] - n0[1]) * 0.2, m = Math.hypot(nx, ny) || 1;
+        s.n = [nx / m, ny / m];
+        // Where the rolled grip point lands, so the curled corner, not the flat one, stays under the hand.
+        if (s.g) { const o = [0, 0, 0]; roll(s.g[0], s.g[1], s.g, s.n[0], s.n[1], s.L, o); s.off = [s.g[0] - o[0], s.g[1] - o[1]]; }
+      }
 
       const LD = (() => { const v = [-0.35, -0.55, 0.76], m = Math.hypot(...v); return v.map((a) => a / m); })();
-      function draw() {
-        const ox = origin[0] - window.scrollX, oy = origin[1] - window.scrollY;
-        const pos = new Float32Array(n * 3);
+      const tmp = [0, 0, 0];
+      function draw(s) {
+        if (!on) return;
+        curl(s);
+        const rc = restCorner(), g = s.g || [Wm / 2, Hm / 2];
+        const cs = Math.cos(s.th), sn = Math.sin(s.th);
+        for (let k = 0; k < n; k++) {
+          roll(LOC[k * 2], LOC[k * 2 + 1], g, s.n[0], s.n[1], s.L, tmp);
+          const lx = tmp[0] - Wm / 2, ly = tmp[1] - Hm / 2;
+          POS[k * 3] = rc[0] + s.C[0] + cs * lx - sn * ly;
+          POS[k * 3 + 1] = rc[1] + s.C[1] + sn * lx + cs * ly;
+          POS[k * 3 + 2] = tmp[2];
+        }
         for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
-          const k = j * COLS + i, a = k * 3;
-          pos[a] = P[a] + ox; pos[a + 1] = P[a + 1] + oy; pos[a + 2] = P[a + 2];
-          // Light across the curl, from the surface normal.
+          const k = j * COLS + i;
           const l = (j * COLS + Math.min(COLS - 1, i + 1)) * 3, r = (j * COLS + Math.max(0, i - 1)) * 3;
           const d = (Math.min(ROWS - 1, j + 1) * COLS + i) * 3, u = (Math.max(0, j - 1) * COLS + i) * 3;
-          const ax = P[l] - P[r], ay = P[l + 1] - P[r + 1], az = P[l + 2] - P[r + 2];
-          const bx = P[d] - P[u], by = P[d + 1] - P[u + 1], bz = P[d + 2] - P[u + 2];
+          const ax = POS[l] - POS[r], ay = POS[l + 1] - POS[r + 1], az = POS[l + 2] - POS[r + 2];
+          const bx = POS[d] - POS[u], by = POS[d + 1] - POS[u + 1], bz = POS[d + 2] - POS[u + 2];
           let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-          const m = Math.hypot(nx, ny, nz) || 1; nx /= m; ny /= m; nz /= m;
-          L[k] = Math.max(0.55, Math.min(1.2, 1 + 0.6 * (Math.abs(nx * LD[0] + ny * LD[1] + nz * LD[2]) - LD[2])));
+          const m = Math.hypot(nx, ny, nz) || 1;
+          L[k] = Math.max(0.6, Math.min(1.18, 1 + 0.55 * (Math.abs((nx * LD[0] + ny * LD[1] + nz * LD[2]) / m) - LD[2])));
         }
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(prog);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        const at2 = (name, buf, data, sizeN) => { const loc = gl.getAttribLocation(prog, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); if (data) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, sizeN, gl.FLOAT, false, 0, 0); };
-        at2('p', bufP, pos, 3); at2('uv', bufUV, null, 2); at2('l', bufL, L, 1);
+        const attr = (name, buf, data, k2) => { const loc = gl.getAttribLocation(prog, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); if (data) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, k2, gl.FLOAT, false, 0, 0); };
+        attr('p', bufP, POS, 3); attr('uv', bufUV, null, 2); attr('l', bufL, L, 1);
         gl.uniform2f(gl.getUniformLocation(prog, 'view'), vw, vh);
         gl.uniform1f(gl.getUniformLocation(prog, 'f'), 1400);
         gl.uniform3f(gl.getUniformLocation(prog, 'back'), backRGB[0], backRGB[1], backRGB[2]);
@@ -3206,91 +3167,37 @@
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.uniform1i(gl.getUniformLocation(prog, 'tex'), 0);
         gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
-        if (!free) drawPerf(null, strainNow, (i) => [P[i * 3] - R0[i * 2], P[i * 3 + 1] - R0[i * 2 + 1]]);
       }
-
-      function offscreen() {
-        const ox = origin[0] - window.scrollX, oy = origin[1] - window.scrollY, vw = window.innerWidth, vh = window.innerHeight;
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (let k = 0; k < n; k++) { const x = P[k * 3] + ox, y = P[k * 3 + 1] + oy; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-        return minY > vh + 30 || maxY < -30 || minX > vw + 30 || maxX < -30 || performance.now() - since > 7000;
-      }
-      function settled() {
-        let v = 0, dev = 0;
-        for (let k = 0; k < n; k++) {
-          const a = k * 3;
-          v = Math.max(v, Math.abs(P[a] - Q[a]) + Math.abs(P[a + 1] - Q[a + 1]) + Math.abs(P[a + 2] - Q[a + 2]));
-          dev = Math.max(dev, Math.abs(P[a] - R0[k * 2]) + Math.abs(P[a + 1] - R0[k * 2 + 1]) + P[a + 2]);
-        }
-        return { v, dev };
-      }
-
-      function loop() {
-        if (raf) return;
-        last = performance.now();
-        const tick = (now) => {
-          raf = 0;
-          if (!active) return;
-          const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
-          breaksThisFrame = 0;
-          const k = Math.max(1, Math.round(dt / (1 / 120)));
-          for (let s2 = 0; s2 < Math.min(4, k * SUB / 2 + 1); s2++) step(1 / 120);
-          draw();
-          if (free && held < 0 && offscreen()) return end();
-          if (!free && held < 0) {
-            const q = settled();
-            // Back flat and untorn: hand the slip back to the page.
-            if (!broken.some(Boolean) && q.dev < 0.6 && q.v < 0.05) return end();
-            if (q.v < 0.01) return; // hanging still; redrawn on scroll
-          }
-          raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-      }
-      function end() {
-        cancelAnimationFrame(raf); raf = 0;
-        active = false; held = -1; free = false;
-        if (cv && cv.parentNode) cv.remove();
-        if (!busy) form.classList.remove('is-away');
-        drawPerf(null);
-        if (askAfter) { askAfter = false; form.reportValidity(); }
-      }
-      window.addEventListener('scroll', () => { if (active && !raf) draw(); }, { passive: true });
-      window.addEventListener('resize', () => { if (active) { size(); draw(); } });
-      return { grab, move, release, prepaint, get active() { return active; }, get held() { return held >= 0; }, get free() { return free; }, canGL };
+      window.addEventListener('resize', () => { if (on) size(); });
+      return { show, hide, draw, prepaint, canGL, get on() { return on; } };
     })();
 
     // ── Pointer ──
     let pending = null;
     const grabbable = (t) => !t.closest('input, textarea, button, a, kbd');
     form.addEventListener('pointerdown', (e) => {
-      if (busy || e.button !== 0 || !grabbable(e.target) || (st && st.free) || cloth.free) return;
+      if (busy || e.button !== 0 || !grabbable(e.target) || (st && st.free)) return;
       pending = { id: e.pointerId, x: e.clientX, y: e.clientY, e };
     });
-    // A slip left hanging half torn is drawn, not laid out: grab it where it hangs.
-    document.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || !cloth.active || cloth.free || cloth.held || e.target.closest('a, button, input, textarea')) return;
-      if (cloth.grab(e)) { pending = null; e.preventDefault(); }
-    });
+
     window.addEventListener('pointermove', (e) => {
       if (pending && e.pointerId === pending.id && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 4) {
         const p = pending; pending = null;
         try { form.setPointerCapture(p.id); } catch (x) {}
-        if (!cloth.grab(p.e)) begin(p.e);
+        begin(p.e);
       }
-      if (cloth.held) { cloth.move(e); return; }
       if (!st || !st.held) return;
       const rest = restCorner();
-      st.p = [e.clientX - rest[0], e.clientY - rest[1]];
+      const o = st.off ? rot(st.th, st.off[0], st.off[1]) : [0, 0]; // aim the rolled corner, not the flat one
+      st.p = [e.clientX - rest[0] + o[0], e.clientY - rest[1] + o[1]];
       run();
     });
     const letGo = (e) => {
       if (pending && e.pointerId === pending.id) pending = null;
-      if (cloth.held) { cloth.release(); return; }
       if (!st || !st.held) return;
       st.held = false;
       slipEl.classList.remove('is-held');
-      if (!st.free && !st.ok) form.reportValidity();
+      if (!st.free && !st.ok) { if (paper.on) askAfter = true; else form.reportValidity(); }
       run();
     };
     window.addEventListener('pointerup', letGo);
