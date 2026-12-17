@@ -28,8 +28,12 @@
   };
 
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
-  const fmtNum = (v, d) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const quotes = () => (feed && feed.quotes && Array.isArray(feed.quotes.items) ? feed.quotes.items : []);
+  const numFmt = {};   // one formatter for each number of decimals: making a new one for every number is slow
+  const fmtNum = (v, d) => (numFmt[d] = numFmt[d] || new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })).format(Number(v));
+  const feedQuotes = () => (feed && feed.quotes && Array.isArray(feed.quotes.items) ? feed.quotes.items : []);
+  // While the day is being replayed (see Rewind), every reader of quotes() gets the prices at that moment instead.
+  const rew = { on: false, t: 0, items: [] };
+  const quotes = () => (rew.on ? rew.items : feedQuotes());
   // Headlines come from whichever is newer: the relay or the scheduled feed. A few publishers
   // refuse the relay (BLS, for one); their headlines are filled in from the scheduled feed.
   let relayNews = null;
@@ -53,6 +57,7 @@
   // measured from its last regular-session price.
   const EXT_BADGE = { pre: 'Pre', post: 'After' };
   function quoteParts(q) {
+    if (q.gone) return { val: '—', chg: '—', up: true };   // a replayed moment with no price for this symbol
     if (q.ext && q.kind !== 'yield') {
       return { val: fmtNum(q.ext.price, 2), chg: Math.abs(q.ext.pct).toFixed(2) + '%', up: Number(q.ext.change) >= 0 };
     }
@@ -186,6 +191,7 @@
   }
 
   function renderQuotes() {
+    if (rew.on) { rew.redoQuotes = true; return; }
     const live = quotes();
     let rows;
     let mini;
@@ -212,6 +218,7 @@
   // During market hours, a quote feed older than this is called stale rather than delayed.
   const STALE_MIN = 30;
   function syncStale() {
+    if (rew.on) return;
     const sched = quotes().filter((q) => !q.live);
     if (!sched.length) return;
     const latest = sched.map((q) => q.time).sort().pop();
@@ -248,7 +255,7 @@
 
   // Newer relay quotes replace scheduled ones; Coinbase replaces both for its symbols.
   function overlayLive() {
-    quotes().forEach((q) => {
+    feedQuotes().forEach((q) => {
       const r = relayQuotes[q.symbol];
       if (r && !(Date.parse(r.time) < Date.parse(q.time))) {
         const ext = r.ext && r.ext.price > 0 ? r.ext : null;
@@ -275,7 +282,7 @@
 
   // Repaint changed ticks at most once a second, flashing the value when it moves.
   function paintLive() {
-    if (!dirty.size) return;
+    if (!dirty.size || rew.on) return;
     const syms = Array.from(dirty);
     const went = {};
     dirty.clear();
@@ -424,10 +431,11 @@
   });
 
   function renderNews() {
+    if (rew.on) { rew.redoNews = true; return; }
     const list = news();
     let rows;
     if (list.length) {
-      rows = deal(list.map((n) => `<a class="tick news" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span><span class="news-hl">${esc(n.title)}</span><span class="news-age">${esc(ago(n.time))}</span></a>`));
+      rows = deal(list.map((n) => `<a class="tick news" data-t="${Math.round(Date.parse(n.time) / 1000) || 0}" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener noreferrer"><span class="news-src">${esc(n.source)}</span><span class="news-hl">${esc(n.title)}</span><span class="news-age">${esc(ago(n.time))}</span></a>`));
       syncNewsTag();
     } else {
       rows = deal(WIRE.map((w) => `<button type="button" class="tick news" data-open="${esc(w.id)}" data-tab="${w.tab}"><span class="news-src">${esc(w.sym || byId[w.id].sym)}</span><span class="news-hl">${esc(w.hl)}</span><span class="news-age">${esc(w.when)}</span></button>`));
@@ -438,6 +446,7 @@
 
   // The tag's time follows the newest source even when the headlines themselves are unchanged.
   function syncNewsTag() {
+    if (rew.on) return;
     const list = news();
     if (!list.length) return;
     setTag('newsTag', 'Newswire', stamp(newsSrc().generated), 'Headlines link to the original article. ' + list.length + ' stories from ' + new Set(list.map((n) => n.source)).size + ' publishers.');
@@ -941,6 +950,7 @@
 
   function openSheet(sym, opener) {
     if (!known().includes(sym)) return;
+    rewind.end();   // the sheet shows prices now
     if (cmd.open) cmd.close();
     sh.sym = sym;
     sh.hover = -1;
@@ -1302,7 +1312,7 @@
   ];
   const HEAT_FULL = 3; // a 3% move gets the strongest colour
   function tileState(sym) {
-    const q = quoteFor(sym);
+    const q0 = quoteFor(sym), q = q0 && !q0.gone ? q0 : null;
     const c = coverage[sym];
     const pct = q ? Number(q.pct) : 0;
     const strength = q ? Math.min(1, Math.abs(pct) / HEAT_FULL) : 0;
@@ -1323,7 +1333,7 @@
       <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(t.chg)}</span></span>
       <span class="tile-px">${esc(t.px)}</span>
       ${t.thesis ? `<span class="tile-thesis">${esc(t.thesis)}</span>` : ''}
-      <svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline/></svg>
+      <span class="tile-line"><svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline/></svg><i class="tile-ahead"></i></span>
     </button>`;
   }
   // The tiles are built once; after that, a price change only rewrites the text and colour that
@@ -1367,7 +1377,7 @@
       });
     }
     const list = quotes();
-    const meta = list.length ? '<span class="bm-scale">Day change, full colour at ±' + HEAT_FULL + '% · </span>' + esc(stamp(list.map((q) => q.time).sort().pop())) : 'Prices not available right now';
+    const meta = list.length ? '<span class="bm-scale">Day change, full colour at ±' + HEAT_FULL + '% · </span>' + (rew.on ? '<b class="bm-replay">Replay</b> ' : '') + esc(stamp(list.map((q) => q.time).sort().pop())) : 'Prices not available right now';
     const metaEl = $('#boardMeta');
     if (metaEl.innerHTML !== meta) metaEl.innerHTML = meta;
     drawSparks();
@@ -1415,7 +1425,7 @@
   // and its animation runs only while a chart is open.
   const holo = (() => {
     const board = $('#board'), tiles = $('#boardBody'), box = $('#holo'), cv = $('#holoC'), c = cv.getContext && cv.getContext('2d');
-    if (!c || !window.requestAnimationFrame) return { open: () => false, sync() {} };
+    if (!c || !window.requestAnimationFrame) return { open: () => false, sync() {}, seek() {} };
     const pxEl = $('#holoPx'), atEl = $('#holoAt');
     const N = 97, ARC = 2.5, TAU = Math.PI * 2, FLOOR = -16;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
@@ -1717,7 +1727,14 @@
       }
       wake();
     }
-    return { open, sync };
+    // Runs the bead of an open chart to a moment of the day, or back to the end of the line.
+    function seek(t) {
+      if (!tile || leaving) return;
+      let i = data.p.length - 1;
+      if (t != null) while (i > 0 && data.p[i][0] > t) i--;
+      if (i !== bead) { bead = i; read(); wake(); }
+    }
+    return { open, sync, seek };
   })();
 
   // ───────────────────────── Hero hoop ─────────────────────────
@@ -1728,7 +1745,7 @@
   // it opens the quote sheet; drag the ring and it coasts. Nothing here asks the network for anything.
   const hoop = (() => {
     const card = $('#hero');
-    if (!card || !window.requestAnimationFrame) return { sync() {} };
+    if (!card || !window.requestAnimationFrame) return { sync() {}, run() {} };
     const intro = card.parentNode, text = $('.intro-text', card), grip = $('#hoopGrip');
     const back = $('.hoop-back', card), front = $('.hoop-front', card), sB = $('.hoop-scene', back), sF = $('.hoop-scene', front);
     const SHORT = { 'S&P 500': 'SPX', Nasdaq: 'COMP', Dow: 'DJIA', 'Russell 2000': 'RUT', 'US 10Y': 'US10Y', Gold: 'GOLD', 'WTI crude': 'WTI', Bitcoin: 'BTC' };
@@ -1845,7 +1862,7 @@
       if (sig === it.sig) return;
       it.sig = sig;
       const arrow = it.el.querySelector('.hi-s i');
-      arrow.className = p.up ? 'up' : 'down'; arrow.textContent = p.up ? '▲' : '▼';
+      arrow.className = p.up ? 'up' : 'down'; arrow.textContent = q.gone ? '' : p.up ? '▲' : '▼';
       it.el.setAttribute('aria-label', `${p.code}${q.label !== q.symbol ? ' ' + q.label : ''}, ${p.val}, ${p.up ? 'up' : 'down'} ${p.chg.slice(1)} today. Open the quote sheet.`);
     }
 
@@ -2277,7 +2294,7 @@
     const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const bar = (fr, tick, label) => `<div class="hr-bar"><u style="width:${(fr * 100).toFixed(1)}%"></u>${tick == null ? '' : `<i style="left:${(tick * 100).toFixed(1)}%"></i><em style="left:${(tick * 100).toFixed(1)}%">${esc(label)}</em>`}<b style="left:${(fr * 100).toFixed(1)}%"></b></div>`;
     function clockHTML() {
-      const o = {}; dayFmt.formatToParts(new Date()).forEach((p) => { o[p.type] = p.value; });
+      const o = {}; dayFmt.formatToParts(rew.on ? new Date(rew.t * 1000) : new Date()).forEach((p) => { o[p.type] = p.value; });
       const mins = (Number(o.hour) % 24) * 60 + Number(o.minute), state = $('#session').dataset.state || 'closed', left = 960 - mins, wait = 570 - mins;
       const note = state === 'open' ? `closes in ${Math.floor(left / 60)}h ${left % 60}m` : state === 'pre' ? `opens in ${Math.floor(wait / 60)}h ${wait % 60}m` : 'Session 9:30 to 4:00';
       const fr = state === 'open' ? (mins - 570) / 390 : state === 'after' ? 1 : 0;
@@ -2346,7 +2363,7 @@
     function readFree() { if (!rHold) return; rHold = false; clearTimeout(rTimer); clearTimeout(rAsk); rTimer = setTimeout(() => { rStep = 0; cycle(); }, 2500); }
     function readSync() {                               // prices moved: refresh what is showing, without a flicker
       if (!G || read.hidden || read.classList.contains('flick')) return;
-      if (rMode === 'chart') read.innerHTML = chartHTML(rArg); else if (rMode === 'gauge') read.innerHTML = gaugeHTML();
+      if (rMode === 'chart') read.innerHTML = chartHTML(rArg); else if (rew.on && rMode === 'clock') read.innerHTML = clockHTML(); else if (rMode === 'gauge') read.innerHTML = gaugeHTML();
     }
     setInterval(() => { if (G && rMode === 'clock' && !read.hidden && !document.hidden && seen && !read.classList.contains('flick')) read.innerHTML = clockHTML(); }, 1000);
     read.addEventListener('animationend', () => read.classList.remove('flick'));
@@ -2380,7 +2397,325 @@
       const k = quotes().filter((q) => Number(q.price) > 0).map((q) => q.symbol).join(',');
       if (k !== key) { key = k; build(); } else { items.forEach(fill); readSync(); }
     }
-    return { sync };
+    // Turns the ring at a given speed while the day is replayed; null hands it back to its own pace.
+    function run(v) {
+      if (!G || still.matches || turning) return;
+      if (v == null) { cruise(); return; }
+      target = vel = v; schedule();
+    }
+    return { sync, run };
+  })();
+
+  // ───────────────────────── Rewind ─────────────────────────
+  // Pull the quote tape backwards and the whole page runs back through the trading day: the tape, the board, the
+  // band, the clock, and the headlines, which go dark until the minute they were published. The tape is the time
+  // line, so a distance pulled is an amount of time. Let go while moving and the day runs forward to now; hold still
+  // first and it stays. A bar at the foot of the page shows the time and plays, scrubs or leaves the replay.
+  // Prices come from the day lines the board already has, about 15 minutes apart, and glide from one to the next.
+  // While rew.on is set, quotes() gives the prices at rew.t, so everything that draws prices follows.
+  const rewind = (() => {
+    const root = document.documentElement, main = $('#quoteRibbon'), mini = $('#miniRibbon'), wire = $('#newsRibbon');
+    const bar = $('#rewBar'), track = $('#rewTrack'), svg = $('svg', track), timeEl = $('#rewTime'), sumEl = $('#rewSum'), hint = $('#rewHint'), playBtn = $('#rewPlay');
+    const LEAST = 20 * 60, STEP = 15 * 60, PLAY_S = 22;      // shortest day worth replaying; one arrow key; seconds to play a whole day
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const clockFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), ny = (sec) => clockFmt.format(new Date(sec * 1000));
+    const noise = [$('#quoteRows'), $('.rrow', mini)].map((r) => { const i = document.createElement('i'); i.className = 'rew-noise'; r.appendChild(i); return i; });
+    let turn = 0, sets = [], lean = '0';
+    let day = null, mode = '', run = null, off = 0, spp = 1, speed = 0, raf = 0, last = 0, painted = 0, note = 0, slow = 0, shown = '';
+    let tape = null, ticks = [], heads = [], was = {}, crossed = {}, drag = null, swallow = 0, opener = null;
+
+    // The session on the board's lines: from the open to now, or to the close once it is over.
+    function session() {
+      const d = sparks && (sparks['S&P 500'] || Object.values(sparks)[0]);
+      if (!d || !d.session || !d.points || d.points.length < 2) return null;
+      const start = d.session.start, live = Math.min(d.session.end, Math.max(d.points[d.points.length - 1][0], Date.now() / 1000));
+      return live - start < LEAST ? null : { start, end: d.session.end, live, line: d };
+    }
+    function priceAt(q, t) {
+      const d = sparks[q.symbol], p = d && d.points;
+      if (!p || !(d.base > 0) || t < p[0][0] - 60) return null;      // Bitcoin's line starts at midnight UTC, so it can miss the day's start
+      let i = p.length - 1;
+      if (t >= p[i][0]) {                                            // after the last point: on to the price now, if the market is still open
+        const open = day.live < day.end && d.session && d.session.end >= day.live && q.price > 0;
+        return p[i][1] + (open ? (q.price - p[i][1]) * clamp((t - p[i][0]) / (day.live - p[i][0] || 1), 0, 1) : 0);
+      }
+      while (i > 0 && p[i][0] > t) i--;
+      const a = p[i], b = p[i + 1];
+      return a[1] + (b[1] - a[1]) * clamp((t - a[0]) / (b[0] - a[0] || 1), 0, 1);
+    }
+    const itemsAt = (t) => feedQuotes().map((q) => {
+      const v = priceAt(q, t), o = Object.assign({}, q, { live: false, time: new Date(t * 1000).toISOString() });
+      delete o.ext;
+      if (v == null) { o.gone = true; return o; }
+      const base = sparks[q.symbol].base;
+      return Object.assign(o, { price: v, prev: base, change: v - base, pct: (v / base - 1) * 100 });
+    });
+
+    // ── The tape itself ──
+    // Every row already runs as a looping animation. Moving all of them by the same amount of animation time keeps
+    // their different speeds, and the row under the pointer stays under the pointer.
+    function hold(row) {
+      root.classList.add('tape-held');
+      const list = [];
+      [main, mini, wire].forEach((r) => $$('.rtrack', r).forEach((el) => {
+        const a = el.getAnimations && el.getAnimations().find((x) => x.animationName === 'ribbon');
+        if (!a || !el.scrollWidth) return;
+        const tm = a.effect.getComputedTiming(), dur = Number(tm.duration), at = Number(a.currentTime);
+        list.push({ el, a, dur, lag: tm.delay, half: el.scrollWidth / 2, at: at < dur * 200 ? at + dur * 400 : at, ms: dur / (el.scrollWidth / 2) });   // whole loops added, so there is always room to go back
+      }));
+      const lead = list.find((x) => row && row.contains(x.el)) || list[0];
+      tape = { list, ms: lead ? lead.ms : 0 };
+      sets = $$('.rset', main).concat($$('.rset', mini), $$('.rset', wire));
+      off = 0;
+    }
+    function drop() { tape = null; root.classList.remove('tape-held'); }
+    const move = () => { if (tape) tape.list.forEach((x) => { x.a.currentTime = x.at + off * tape.ms; }); };
+
+    // ── Into and out of a replay ──
+    function begin(x) {
+      if (rew.on || !(day = session())) return false;
+      const W = window.innerWidth, room = x == null ? 1e9 : Math.max(150, W - x - 14);
+      spp = (day.live - day.start) / Math.min(900, W * 0.8, room);   // the whole day always fits between the pointer and the edge
+      rew.on = true; rew.t = day.live; was = {}; crossed = {}; shown = '';
+      ticks = $$('.tick[data-q]').map((el) => {
+        const v = el.querySelector('.tick-val'), c = el.querySelector('.chg'), on = tape.list.find((x) => x.el.contains(el));
+        return { sym: el.dataset.q, v, c, nv: v.textContent.length, nc: c.textContent.length, sig: '', on, x: on ? el.getBoundingClientRect().left - on.el.getBoundingClientRect().left : 0, w: el.offsetWidth };
+      });
+      heads = $$('.tick.news[data-t]').map((el) => ({ el, t: Number(el.dataset.t), off: null }));
+      root.classList.add('replaying');
+      drawLine(); showBar(); bar.classList.remove('is-note');
+      return true;
+    }
+    function showBar() { clearTimeout(note); bar.classList.remove('warm'); bar.hidden = false; void bar.offsetWidth; bar.classList.add('on'); }
+    function hideBar() { bar.classList.remove('on'); clearTimeout(note); note = setTimeout(() => { bar.hidden = true; }, 260); }
+    function say(text) { showBar(); bar.classList.add('is-note'); hint.textContent = text; note = setTimeout(hideBar, 2600); }
+
+    function end() {
+      if (!rew.on) return;
+      const inside = bar.contains(document.activeElement);
+      rew.on = false; mode = ''; run = null; speed = 0; fast(0);
+      root.classList.remove('replaying'); drop(); hideBar();
+      $$('#boardBody .tile-ahead').forEach((s) => { s.style.transform = ''; });
+      heads.forEach((h) => h.el.classList.remove('unpub'));
+      heads = []; ticks = [];
+      tickClock(); hoop.run(null); holo.seek(null);
+      feedQuotes().forEach((q) => dirty.add(q.symbol)); paintLive();
+      if (rew.redoQuotes) renderQuotes();
+      if (rew.redoNews) renderNews(); else syncNewsTag();
+      rew.redoQuotes = rew.redoNews = false;
+      if (inside) { const b = opener && opener.isConnected && !opener.closest('[inert]') ? opener : $('#rewBtn'); b.focus({ preventScroll: true }); }
+      opener = null;
+    }
+
+    // ── Drawing one moment ──
+    const put = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+    function fast(v) {                                               // how hard the tape is moving, for the streaks
+      const k = still.matches ? 0 : clamp((Math.abs(v) - 260) / 1800, 0, 1), s = k ? (Math.sign(v) * k).toFixed(2) : '0';
+      if (s === lean) return;
+      lean = s;
+      sets.forEach((el) => { el.style.transform = s === '0' ? '' : `skewX(${(s * 24).toFixed(1)}deg)`; });
+      noise.forEach((el) => { el.style.opacity = Math.abs(s * 0.55).toFixed(2); });
+    }
+    // The numbers change about 20 times a second, in turns: the tape, then the board, then the band and the clocks.
+    // With all set, everything is drawn at once.
+    function paint(all) {
+      const part = all ? -1 : turn++ % 3, t = rew.t, list = rew.items = itemsAt(t), by = {}, went = {}, calm = Math.abs(speed) < 700;
+      let up = 0, down = 0;
+      list.forEach((q) => {
+        by[q.symbol] = q;
+        if (q.gone) return;
+        const u = q.change >= 0;
+        if (u) up++; else down++;
+        if (calm && was[q.symbol] != null && was[q.symbol] !== u) went[q.symbol] = u ? 'flash-up' : 'flash-down';   // it just crossed the last close
+        was[q.symbol] = u;
+      });
+      const W = window.innerWidth, showing = [!main.classList.contains('is-away'), mini.classList.contains('on')];
+      if (part <= 0) ticks.forEach((k) => {
+        const q = by[k.sym]; if (!q) return;
+        if (!all && k.on) {                                          // only what is on the screen, or about to be
+          if (!showing[mini.contains(k.on.el) ? 1 : 0]) return;
+          const x = k.x - ((k.on.at - k.on.lag + off * tape.ms) % k.on.dur) / k.on.dur * k.on.half;
+          if (x > W + 160 || x + k.w < -60) return;
+        }
+        const p = quoteParts(q), sig = p.val + p.up + p.chg;
+        if (k.sig === sig) return;
+        k.sig = sig;
+        const chg = q.gone ? '' : (p.up ? '▲' : '▼') + ' ' + p.chg;
+        put(k.v, p.val.padEnd(k.nv, ' ')); put(k.c, chg.padEnd(k.nc, ' '));   // same width, so the tape does not jump
+        const cls = 'chg ' + (p.up ? 'up' : 'down'); if (k.c.className !== cls) k.c.className = cls;
+      });
+      if (part <= 0) heads.forEach((h) => { const o = h.t > t; if (o !== h.off) { h.off = o; h.el.classList.toggle('unpub', o); } });
+      const b = $('#board').getBoundingClientRect(), seen = all || (b.top < window.innerHeight && b.bottom > 0);
+      if (seen && (part < 0 || part === 1)) $$('#boardBody .tile-ahead').forEach((s) => {                  // a veil over the part of the day still to come
+        const d = sparks[s.closest('.tile').dataset.sheet]; if (!d || !d.session) return;
+        s.style.transform = `scaleX(${(1 - clamp((t - d.session.start) / (d.session.end - d.session.start), 0, 1)).toFixed(3)})`;
+      });
+      if (seen && (part < 0 || part === 1)) { renderBoard(Object.assign(crossed, went)); crossed = {}; holo.seek(t); } else Object.assign(crossed, went);
+      if (part < 0 || part === 2) { hoop.sync(); tickClock(); }
+      const at = ny(t);
+      if (at !== shown) {
+        const full = stamp(new Date(t * 1000).toISOString());        // has the date in front when the day is not today
+        shown = at;
+        ['quoteTag', 'miniTag'].forEach((id) => setTag(id, 'Replay', at, 'Prices as they were at ' + full + '. Not live.'));
+        setTag('newsTag', 'Newswire', 'by ' + at, 'Only headlines published by ' + full + ' are lit.');
+        put(timeEl, at); put($('#rewDay'), full.includes(',') ? full.split(',')[0] + ', ET' : 'Today, ET');
+      }
+      const sum = up + '/' + down; if (sumEl.dataset.s !== sum) { sumEl.dataset.s = sum; sumEl.innerHTML = `<b class="up">${up} up</b> <b class="down">${down} down</b>`; }
+      track.style.setProperty('--at', ((t - day.start) / (day.end - day.start) * 100).toFixed(2) + '%');
+      const five = String(Math.round((t - day.start) / 300));
+      if (all || track.getAttribute('aria-valuenow') !== five) { track.setAttribute('aria-valuenow', five); track.setAttribute('aria-valuetext', `${at} New York time, ${up} up, ${down} down`); }
+    }
+    function drawLine() {
+      const d = day.line, ys = d.points.map((p) => p[1]), lo = Math.min(d.base, ...ys), hi = Math.max(d.base, ...ys), Y = (v) => (28 - (v - lo) / (hi - lo || 1) * 24).toFixed(1), X = (t) => ((t - day.start) / (day.end - day.start) * 1000).toFixed(1);
+      let hrs = '';
+      for (let t = Math.ceil(day.start / 3600) * 3600; t < day.end; t += 3600) hrs += `<line class="rw-h" x1="${X(t)}" x2="${X(t)}" y1="0" y2="32"/>`;
+      svg.innerHTML = hrs + `<line class="rw-b" x1="0" x2="1000" y1="${Y(d.base)}" y2="${Y(d.base)}"/><polyline points="${d.points.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ')}"/>`;
+      track.style.setProperty('--live', ((day.live - day.start) / (day.end - day.start) * 100).toFixed(2) + '%');
+      track.setAttribute('aria-valuemin', 0); track.setAttribute('aria-valuemax', Math.round((day.live - day.start) / 300));
+    }
+    function controls() {
+      const playing = mode === 'play';
+      if (playBtn.dataset.on !== String(playing)) { playBtn.dataset.on = String(playing); playBtn.title = playing ? 'Pause' : 'Play the day'; playBtn.setAttribute('aria-label', playBtn.title); }
+      put(hint, mode === 'drag' ? (steady() ? 'Let go to stay at ' + ny(rew.t) : 'Hold still to stop here')
+        : mode === 'play' ? 'Playing the day' : mode === 'run' && run.to === day.start ? 'Rewinding to the open' : mode === 'run' && run.to === day.live ? 'Catching up' : 'Stopped. These are not current prices');
+    }
+
+    // ── Motion ──
+    const steady = () => !!drag && performance.now() - drag.calm > 450 && rew.t < day.live - 60;
+    function go(to, ms, then) {
+      mode = 'run'; run = { from: rew.t, to: clamp(to, day.start, day.live), at: performance.now(), ms: still.matches ? 0 : ms, then }; wake();
+    }
+    const goNow = () => { if (rew.on) go(day.live, 450 + 1150 * Math.sqrt((day.live - rew.t) / (day.live - day.start)), end); };
+    const stay = () => { mode = 'hold'; };
+    const startPlay = () => { mode = 'play'; slow = 0; };
+    function wake() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+    function frame(now) {
+      raf = 0;
+      const dt = clamp((now - last) / 1000, 0.001, 0.05), o0 = off;
+      last = now;
+      let done = null;
+      if (mode === 'drag' && drag) {
+        if (!rew.on && drag.x > drag.x0 && begin(drag.x)) { drag.off0 -= drag.x - drag.x0; drag.x0 = drag.x; drag.t0 = rew.t; }   // the replay starts from where the tape is now
+        const dx = drag.x - drag.x0;
+        if (rew.on) {
+          const want = drag.t0 - dx * spp, over = Math.max(0, day.start - want) / spp;       // past the open the tape goes stiff
+          rew.t = clamp(want, day.start, day.live); off = drag.off0 - dx + over * 0.75;
+        } else off = drag.off0 - dx;
+      } else if (rew.on) {
+        const t0 = rew.t;
+        if (mode === 'run') {
+          const k = run.ms ? clamp((now - run.at) / run.ms, 0, 1) : 1, e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+          rew.t = run.from + (run.to - run.from) * e;
+          if (k === 1) done = run.then;
+        } else if (mode === 'scrub') {
+          const gap = run.to - t0;
+          if (still.matches || Math.abs(gap) < 20) { rew.t = run.to; done = stay; } else rew.t += gap * Math.min(1, dt * 18);
+        } else if (mode === 'play') {
+          if (!still.matches) rew.t = Math.min(day.live, t0 + dt * (day.end - day.start) / PLAY_S);
+          else if ((slow += dt) > 1) { slow = 0; rew.t = Math.min(day.live, t0 + STEP); }
+          if (rew.t >= day.live) done = end;
+        }
+        off += (rew.t - t0) / spp;
+      }
+      move();
+      speed += ((off - o0) / dt - speed) * Math.min(1, dt * 14);
+      if (rew.on) {
+        if (mode === 'hold' && Math.abs(speed) < 4) speed = 0;
+        fast(speed); hoop.run(clamp(speed * 0.7, -1100, 1100));
+        if (done) done();
+        if (rew.on) { const rest = !!done || (mode === 'hold' && !speed); if (rest || now - painted > 15) { painted = now; paint(rest); } controls(); }
+      }
+      if ((mode && mode !== 'hold') || (rew.on && speed)) raf = raf || requestAnimationFrame(frame);
+    }
+
+    // ── Pulling the tape ──
+    const ready = (then) => {                                        // the day lines load when the board comes into view; ask now if it has not
+      if (sparks) { then(); return; }
+      loadSparks();
+      const t0 = Date.now(), id = setInterval(() => { if (sparks || Date.now() - t0 > 6000) { clearInterval(id); then(); } }, 100);
+    };
+    // The first time a browser ever draws the bar it takes a moment to prepare. Draw it unseen while the pointer arrives.
+    let warmed = false;
+    function warm() {
+      if (warmed || rew.on || !bar.hidden) return;
+      warmed = true;
+      const d = session(); if (d) { day = d; drawLine(); }
+      bar.classList.add('warm'); bar.hidden = false;
+      setTimeout(() => { bar.classList.remove('warm'); if (!rew.on && !bar.classList.contains('on')) bar.hidden = true; }, 400);
+    }
+    const why = () => (sparks ? 'The trading day has only just started. Try again in a few minutes.' : 'The day’s prices are not available right now.');
+    [$('#quoteRows'), $('.rrow', mini)].forEach((zone) => {
+      zone.classList.add('can-rewind');
+      zone.addEventListener('pointerenter', () => { if (!sparks) loadSparks(); warm(); });
+      zone.addEventListener('dragstart', (e) => e.preventDefault());
+      zone.addEventListener('pointerdown', (e) => {
+        if (e.button || drag || still.matches) return;
+        if (!sparks) loadSparks();
+        drag = { id: e.pointerId, x: e.clientX, x0: e.clientX, on: false, calm: performance.now(), cx: e.clientX, row: e.target.closest('.rrow') || zone };
+      });
+      zone.addEventListener('click', (e) => { if (performance.now() - swallow < 350) { e.preventDefault(); e.stopPropagation(); } }, true);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.x = e.clientX;
+      if (Math.abs(drag.x - drag.cx) > 3) { drag.cx = drag.x; drag.calm = performance.now(); }
+      if (drag.on || Math.abs(drag.x - drag.x0) < 6) return;
+      drag.on = true; drag.x0 = drag.x; drag.t0 = rew.t; hold(drag.row); drag.off0 = off;
+      if (rew.on) spp = Math.max(spp, (rew.t - day.start) / Math.max(60, window.innerWidth - drag.x0 - 14));
+      mode = 'drag'; run = null; root.classList.add('tape-drag'); wake();
+    });
+    const release = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag, stayHere = d.on && rew.on && e.type === 'pointerup' && steady();
+      drag = null;
+      if (!d.on) return;
+      root.classList.remove('tape-drag');
+      if (e.type === 'pointerup') swallow = performance.now();
+      if (!rew.on) { mode = ''; drop(); if (d.x - d.x0 > 30) say(why()); return; }
+      if (stayHere) { stay(); wake(); } else if (rew.t >= day.live - 60) end(); else goNow();
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+
+    // ── The buttons and the bar ──
+    function play(from) {
+      opener = from || document.activeElement;
+      ready(() => {
+        if (rew.on || drag) return;
+        hold(null);
+        if (!begin(null)) { drop(); say(why()); return; }
+        go(day.start, 1500, startPlay);
+        if (from && from.matches(':focus-visible')) playBtn.focus({ preventScroll: true });
+      });
+    }
+    $$('.rew-btn').forEach((b) => b.addEventListener('click', () => { if (rew.on) goNow(); else play(b); }));
+    playBtn.addEventListener('click', () => {
+      if (!rew.on) return;
+      if (mode === 'play') stay(); else if (rew.t >= day.live - 60) go(day.start, 1500, startPlay); else startPlay();
+      wake();
+    });
+    $('#rewNow').addEventListener('click', goNow);
+    let scrub = null;
+    const scrubTo = (e) => {
+      const r = track.getBoundingClientRect();
+      mode = 'scrub'; run = { to: clamp(day.start + (e.clientX - r.left) / r.width * (day.end - day.start), day.start, day.live) }; wake();
+    };
+    track.addEventListener('pointerdown', (e) => { if (e.button || !rew.on) return; scrub = e.pointerId; track.setPointerCapture(scrub); scrubTo(e); });
+    track.addEventListener('pointermove', (e) => { if (scrub === e.pointerId && rew.on) scrubTo(e); });
+    track.addEventListener('lostpointercapture', () => { scrub = null; });
+    track.addEventListener('keydown', (e) => {
+      const by = { ArrowLeft: -STEP, ArrowDown: -STEP, ArrowRight: STEP, ArrowUp: STEP, PageDown: -3600, PageUp: 3600, Home: -1e9, End: 1e9 }[e.key];
+      if (!by || !rew.on) return;
+      e.preventDefault();
+      const goal = (mode === 'run' ? run.to : rew.t) + by;
+      go(Math.abs(by) === STEP ? day.start + Math.round((goal - day.start) / STEP) * STEP : goal, 220, stay);
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && rew.on && !sheet.open && !cmd.open && !e.defaultPrevented) goNow(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { drag = null; root.classList.remove('tape-drag'); if (rew.on) end(); else if (tape) { mode = ''; drop(); } } });
+    window.addEventListener('resize', () => { if (rew.on && !drag) end(); });
+    let sc = 0;                                                      // while stopped, whatever scrolls into view catches up
+    window.addEventListener('scroll', () => { if (rew.on && mode === 'hold' && !sc) sc = setTimeout(() => { sc = 0; if (rew.on && mode === 'hold') paint(true); }, 120); }, { passive: true });
+    return { play, end };
   })();
 
   // ───────────────────────── Command line ─────────────────────────
@@ -2408,6 +2743,7 @@
     items.push({ code: dark ? 'LIGHT' : 'DARK', name: 'Switch to the ' + (dark ? 'light' : 'dark') + ' theme', kind: 'Page', words: ['theme'], run: () => $('#themeBtn').click() });
     items.push({ code: 'QUOTES', name: (on.quotes ? 'Hide and pause' : 'Show') + ' the quote ribbon', kind: 'Page', words: ['ribbon', 'pause'], run: () => setRibbon('quotes', !on.quotes) });
     items.push({ code: 'NEWS', name: (on.news ? 'Hide and pause' : 'Show') + ' the headlines', kind: 'Page', words: ['ribbon', 'pause', 'headlines'], run: () => setRibbon('news', !on.news) });
+    items.push({ code: 'REWIND', name: 'Replay the trading day from the open', kind: 'Page', words: ['replay', 'time', 'day', 'tape'], run: () => rewind.play() });
     items.push({ code: 'CV', name: 'Download my resume (PDF)', kind: 'File', words: ['resume', 'pdf'], run: () => { const a = $('.topbar-right a[download]'); if (a) a.click(); } });
     items.push({ code: 'MAIL', name: 'Copy my email address', kind: 'Page', words: ['email', 'contact'], run: () => { goTo('profile')(); $('#copyEmailBtn').click(); } });
     return items;
@@ -2436,6 +2772,7 @@
     if (sel) sel.scrollIntoView({ block: 'nearest' });
   }
   function openCmd(opener) {
+    rewind.end();
     if (sheet.open) sheet.close();
     cmdOpener = opener || document.activeElement;
     cmdInput.value = '';
@@ -2523,7 +2860,7 @@
   function tickClock() {
     if (!nyFmt) return;
     const o = {};
-    nyFmt.formatToParts(new Date()).forEach((p) => { o[p.type] = p.value; });
+    nyFmt.formatToParts(rew.on ? new Date(rew.t * 1000) : new Date()).forEach((p) => { o[p.type] = p.value; });
     const h = Number(o.hour) % 24;
     const mins = h * 60 + Number(o.minute);
     const closedDay = o.weekday === 'Sat' || o.weekday === 'Sun' || HOLIDAYS.includes(o.year + '-' + o.month + '-' + o.day);
@@ -2534,7 +2871,7 @@
       else if (mins >= 960 && mins < 1200) { st = 'after'; label = 'After hours'; }
     }
     $('#session').dataset.state = st;
-    $('#sessionLabel').textContent = label;
+    $('#sessionLabel').textContent = rew.on ? 'Replay' : label;
     $('#sessionClock').textContent = String(h).padStart(2, '0') + ':' + o.minute + ':' + o.second + ' ET';
   }
 

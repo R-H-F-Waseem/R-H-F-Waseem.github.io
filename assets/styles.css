@@ -1023,3 +1023,77 @@ html:has(dialog[open]) { overflow: hidden; }
   .rset[aria-hidden="true"], .tick[aria-hidden="true"] { display: none; }
   .status::before { animation: none !important; }
 }
+
+/* ── Rewind ───────────────────────────────────────────
+   Pulling the quote tape backwards replays the trading day. The rows are the time line; the bar at the foot of the
+   page carries the time. Amber means the prices on the page are not from now. */
+.can-rewind { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.tape-drag .can-rewind, .tape-drag .can-rewind * { cursor: grabbing !important; }
+.tape-held .rtrack { animation-play-state: paused !important; }
+.replaying .ribbon-quotes .tick, .replaying .ribbon-mini .tick { contain: layout paint; }
+.rew-btn { flex: none; width: 30px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-left: 1px solid var(--line-strong); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.rew-btn:hover { background: var(--bg); color: var(--accent); }
+.rew-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.replaying .rew-btn { color: var(--accent); }
+.ribbon-rows { position: relative; overflow: hidden; }
+.ribbon-mini .rrow { position: relative; }
+/* Tape noise while it runs fast: fine scan lines and a soft band, stronger with speed. */
+.rew-noise {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 2px, color-mix(in srgb, var(--bg) 60%, transparent) 2px 3px),
+    linear-gradient(180deg, transparent 20%, color-mix(in srgb, var(--accent) 30%, transparent) 50%, transparent 80%);
+}
+.replaying .ribbon-quotes .ribbon-tag, .replaying .ribbon-mini .ribbon-tag { background: var(--accent); color: var(--accent-ink); }
+.replaying .tick-ext, .replaying .news-age, .replaying .tick .live-dot { visibility: hidden; }
+.tick.news { transition: opacity 0.3s; }
+.tick.news.unpub { opacity: 0.1; pointer-events: none; }
+.replaying .session { border-color: var(--accent); color: var(--accent); }
+.replaying .session .session-dot { background: var(--accent); box-shadow: none; }
+.replaying .session-clock { color: var(--accent); }
+.bm-replay { color: var(--accent); font-weight: 600; }
+.tile-line { display: block; position: relative; grid-column: 1 / -1; }
+.tile-ahead { display: none; position: absolute; left: 0; right: 0; bottom: -1px; height: 24px; pointer-events: none; opacity: 0.8; transform: scaleX(0); transform-origin: 100% 50%; background: color-mix(in srgb, var(--heat-c, var(--panel-2)) var(--heat, 0%), var(--panel-2)); }
+.replaying .tile-ahead { display: block; }
+
+.rew-bar {
+  position: fixed; left: 0; right: 0; bottom: var(--news-h); z-index: 41; display: flex; align-items: center; gap: 16px; padding: 8px var(--gutter);
+  background: var(--panel); border-top: 2px solid var(--accent);
+  transform: translateY(100%); opacity: 0; transition: transform 0.22s ease-out, opacity 0.22s;
+}
+.rew-bar[hidden] { display: none; }
+.rew-bar.on { transform: none; opacity: 1; }
+.rew-bar.warm { transform: none; opacity: 0.004; pointer-events: none; transition: none; }
+.rew-play { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--accent); background: none; color: var(--accent); cursor: pointer; display: grid; place-items: center; }
+.rew-play:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.rew-play:focus-visible, .rew-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rew-play path { fill: currentColor; }
+.rew-play[data-on="true"] .rp-play, .rew-play:not([data-on="true"]) .rp-stop { display: none; }
+.rew-when { flex: none; width: 116px; font-family: var(--f-mono); line-height: 1.15; }
+.rew-when span { display: block; font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rew-when small, .rew-info small { font-size: 11.5px; color: var(--muted); }
+.rew-track { position: relative; flex: 1; min-width: 80px; height: 40px; cursor: ew-resize; touch-action: none; background: linear-gradient(90deg, var(--panel-2) var(--live, 100%), transparent var(--live, 100%)); border: 1px solid var(--line); border-radius: 3px; }
+.rew-track svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rew-track::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; left: var(--at, 100%); background: var(--panel); opacity: 0.7; }
+.rew-track polyline { fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.rew-track .rw-h { stroke: var(--line-strong); vector-effect: non-scaling-stroke; }
+.rew-track .rw-b { stroke: var(--muted); stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+.rew-track i { z-index: 1; position: absolute; top: -5px; bottom: -5px; left: var(--at, 100%); width: 2px; margin-left: -1px; background: var(--accent); }
+.rew-track i::before { content: ''; position: absolute; left: -5px; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.rew-track em { z-index: 1; position: absolute; left: 8px; top: -8px; padding: 0 4px; background: var(--panel); font: 500 10.5px/14px var(--f-mono); color: var(--muted); pointer-events: none; }
+.rew-info { flex: none; width: 236px; display: grid; gap: 2px; }
+.rew-info #rewSum { font-family: var(--f-mono); font-size: 12.5px; }
+.rew-info b { font-weight: 600; margin-right: 6px; white-space: nowrap; }
+.rew-info .up { color: var(--up); } .rew-info .down { color: var(--down); }
+.rew-bar.is-note > :not(.rew-info), .rew-bar.is-note #rewSum { display: none; }
+.rew-bar.is-note .rew-info { width: auto; }
+.rew-bar.is-note small { font-size: 13px; color: var(--text); }
+@media (max-width: 900px) { .rew-info { width: 150px; } }
+@media (max-width: 600px) {
+  .rew-bar { gap: 8px 12px; flex-wrap: wrap; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .rew-track { order: 5; flex: 1 0 100%; height: 44px; }
+  .rew-when { width: 104px; }
+  .rew-info { flex: 1; width: 0; }
+  .rew-info b { display: block; line-height: 1.35; }
+  .rew-bar:not(.is-note) .rew-info small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .rew-bar, .tick.news { transition: none; } .can-rewind { cursor: auto; touch-action: auto; } }

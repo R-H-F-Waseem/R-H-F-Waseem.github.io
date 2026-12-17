@@ -44,6 +44,7 @@
     <div class="rrow"><div class="rtrack"></div></div>
     <div class="rrow"><div class="rtrack"></div></div>
   </div>
+  <button class="rew-btn" id="rewBtn" type="button" title="Replay the trading day. You can also pull the tape to the right."><span class="sr-only">Replay the trading day</span><svg viewBox="0 0 14 10" width="14" height="10" aria-hidden="true"><path d="M7 0v10L0 5zM14 0v10L7 5z" fill="currentColor"/></svg></button>
   <button class="ribbon-toggle" type="button" data-ribbon="quotes" aria-controls="quoteRows" aria-expanded="true" title="Hide and pause the quotes">
     <span class="rt-label">Quotes paused. Show them</span><span class="sr-only rt-sr">Hide quotes</span><svg class="rt-chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
   </button>
@@ -53,7 +54,17 @@
 <div class="ribbon-mini" id="miniRibbon" inert>
   <div class="ribbon-tag" id="miniTag" title="Every figure here comes from the reports and models below."><b>Desk</b><span>From my reports</span></div>
   <div class="rrow"><div class="rtrack"></div></div>
+  <button class="rew-btn" type="button" title="Replay the trading day. You can also pull the tape to the right."><span class="sr-only">Replay the trading day</span><svg viewBox="0 0 14 10" width="14" height="10" aria-hidden="true"><path d="M7 0v10L0 5zM14 0v10L7 5z" fill="currentColor"/></svg></button>
 </div>
+
+<!-- REPLAY BAR: shown while the trading day is being replayed -->
+<section class="rew-bar" id="rewBar" aria-label="Replay of the trading day" hidden>
+  <button class="rew-play" id="rewPlay" type="button" aria-label="Play the day"><svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path class="rp-play" d="M2 0.5v11L11.5 6z"/><path class="rp-stop" d="M1.5 1h3.4v10H1.5zM7.1 1h3.4v10H7.1z"/></svg></button>
+  <div class="rew-when"><span id="rewTime">4:00 PM</span><small id="rewDay">ET</small></div>
+  <div class="rew-track" id="rewTrack" role="slider" tabindex="0" aria-label="Time of day" aria-valuenow="0"><svg viewBox="0 0 1000 32" preserveAspectRatio="none" aria-hidden="true"></svg><i></i><em>S&amp;P 500</em></div>
+  <div class="rew-info"><span id="rewSum"></span><small id="rewHint"></small></div>
+  <button class="btn btn-accent btn-sm" id="rewNow" type="button">Back to now</button>
+</section>
 
 <!-- TOP BAR -->
 <header class="topbar">
