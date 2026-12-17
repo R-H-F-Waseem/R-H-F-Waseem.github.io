@@ -53,11 +53,12 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 16 December 2026, local session. Latest handoff: `04`.
+- **Updated:** 16 December 2026, local session. Latest handoff: `05`.
 - **Direction from the owner:** fun first. Physical, holographic things with the hoop's feel, neat
   to play with. Analysis tools are welcome when they are fun to handle. The site should not be
   overly serious. This outranks the verdicts in 01 and 02.
-- **Now:** hologram charts are a working mockup, `hologram-charts.html`, waiting for approval.
+- **Now:** hologram charts are built, in draft pull request 25 on `claude/hologram-charts`. The owner
+  needs to try it and decide on merging. Changes to it go on that branch.
 - **Ideas after that:**
   1. Live tape: grab and throw the quote and news rows; they ripple, coast and settle.
   2. Loose tiles: board tiles lift, knock their neighbours and spring home.
@@ -69,4 +70,4 @@ the current state in under 20 lines. Handoffs hold the detail; keep each under 5
 - **Cut:** equity curve (no data), throwable chips, bell effects, career timeline.
 - **Blocked on the owner:** the DCF workbook download must be updated before Flex the model goes live;
   the PayPal position figures must be confirmed before any trade replay.
-- **Site code changed so far:** none. No site branch or pull request is open for this work.
+- **Site code changed so far:** only what is in pull request 25. Nothing is merged.

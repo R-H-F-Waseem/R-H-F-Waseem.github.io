@@ -299,7 +299,7 @@ document.getElementById('boardBody').innerHTML = [['stryker', 'Stryker and the p
     if (tile) tile.classList.remove('lit');
     tile = el; data = DATA[el.dataset.sheet]; data.sym = el.dataset.sheet; data.up = data.p[data.p.length - 1][1] >= data.base;
     colours(); ticks(data); to = shape(data);
-    if (swap) { from = cur; morph = 0; seen = 1; vy += 5; }   // already up: melt into the new line with a turn
+    if (swap) { from = cur; morph = 0; seen = 1; vy = clamp(vy, -0.8, 0.8) + 0.6; }   // already up: melt into the new line with a slight nudge, well short of a free spin
     else { cur = from = to; morph = 1; k = 0; kv = 0; seen = 0; yaw = -0.9; vy = 0; tilt = 0; sparks = []; }
     leaving = false; bead = data.p.length - 1; beadAt = swap ? beadAt : 1;
     holo.hidden = false; holo.classList.remove('leaving');
