@@ -54,14 +54,15 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 17 December 2026, cloud session. Latest handoff: `19`.
+- **Updated:** 17 December 2026, cloud session. Latest handoff: `20`.
 - **Lower half, one task at a time (owner's rule):** 1. closing print with Night shift folded in, 2. submission
   slip, 3. Guess the chart as an easter egg. See `13` and `14`.
 - **Item 1 live:** the closing print merged as pull request 34 (17 December) and is confirmed on the live
   site (stills in `closing-print/live/`). Cloud sessions can reach the live site from the
   "R-H-F-Waseem.github.io" environment. Stills in `closing-print/`. See `15` to `18`.
-- **Waiting for the owner:** item 2, the submission slip, is mocked up on branch `claude/submission-slip`
-  (no pull request); stills in `submission-slip/`. See `19`.
+- **Waiting for the owner:** item 2, redesigned at the owner's ask: the contact form is a slip you type on
+  (typewriter strikes) and tear off to send. Branch `claude/submission-slip`, no pull request; videos and
+  stills in `submission-slip/`. See `20` (replaces `19`).
   Queued after item 2: tear a ticker off and hang it at the window's edge (owner's idea, `16`).
 - **Live, pull requests 30 to 32 (merged 17 December):** both ribbons shrink to one row with the scroll: the headlines slide down, the quote tape pins its last row (markets). The one-line quote bar is gone. See `10` and `12`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
