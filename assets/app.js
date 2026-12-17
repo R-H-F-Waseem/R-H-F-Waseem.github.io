@@ -155,7 +155,7 @@
     { when: 'Apr 2026', id: 'portfolio-report', tab: 0, hl: 'Simulated $1M book finishes up more than 8%; the gold hedge pays during the Iran volatility spike' },
     { when: 'Apr 2026', id: 'portfolio-report', tab: 1, sym: 'PYPL', hl: 'PayPal swing closed in two tranches for roughly 20% and 28%' },
     { when: 'Apr 2026', id: 'portfolio-report', tab: 2, sym: 'UBER', hl: 'Uber post-mortem: six averaging-down orders, a 5% gain, and what the tied-up capital cost' },
-    { when: 'Dec 2025', id: 'findex-deck', tab: 1, hl: 'FINDEX pitch deck: the affordable Bloomberg alternative in 13 slides' },
+    { when: 'Dec 2025', id: 'findex-deck', tab: 0, hl: 'FINDEX pitch deck: the affordable Bloomberg alternative in 13 slides' },
     { when: 'Dec 2025', id: 'econometrics', tab: 1, hl: 'Ten notebooks, from OLS written from scratch to structural-break tests on inflation' },
     { when: 'Oct 2025', id: 'findex-plan', tab: 0, hl: 'FINDEX marketing plan targets 1,500 users in 18 months' }
   ];
@@ -532,8 +532,264 @@
     }, 250);
   });
 
+  // ───────────────────────── Shelf ─────────────────────────
+  // The six reports as solid things, each as thick as its own page count. Picking one up leaves its
+  // place on the shelf empty and opens it below.
+  const shelf = (() => {
+    const box = $('#shelf');
+    const cover = (p) => {
+      const deck = previewContent[p.id].panes.find((x) => x.type === 'reader');
+      if (deck) return `<img src="${esc(deck.dir)}01.webp" alt="" width="1280" height="720">`;
+      return `<b>${esc(p.sym)}</b><em>${esc(p.short)}</em><small>${esc(p.date)}</small>`;
+    };
+    function build() {
+      box.innerHTML = projects.map((p) => {
+        const n = p.leaves[0];
+        return `
+        <button type="button" class="bk bk-${esc(p.type)}" data-book="${esc(p.id)}" style="--n:${n}" aria-label="Pick up ${esc(p.short)}, ${n} ${esc(p.leaves[1])}">
+          <span class="bk-slot"><span class="bk-gap"></span><span class="bk-box"><span class="bk-top"></span><span class="bk-side"></span><span class="bk-front">${cover(p)}</span></span></span>
+          <span class="bk-tag"><b>${esc(p.sym)}</b> ${n} ${esc(p.leaves[1])}</span>
+        </button>`;
+      }).join('');
+    }
+    function sync() {
+      if (!box.firstElementChild) build();
+      $$('.bk', box).forEach((b) => {
+        const p = byId[b.dataset.book], out = p.id === state.id;
+        b.classList.toggle('out', out);
+        b.classList.toggle('dim', state.filter !== 'all' && p.group !== state.filter);
+        b.setAttribute('aria-pressed', out);
+      });
+    }
+    // The cover travels from its place on the shelf to where it opens.
+    function pick(id) {
+      const front = $('[data-book="' + id + '"] .bk-front', box), from = front.getBoundingClientRect();
+      const again = id === state.id, ghost = front.cloneNode(true);
+      if (!again) openProject(id, 0, false);
+      const land = $('.rd-card.now') || $('.d-head');
+      const to = land.getBoundingClientRect(), small = window.matchMedia('(max-width: 760px)').matches;
+      // Bring the whole desk into view, moving the page no further than it has to.
+      const stacked = window.matchMedia('(max-width: 1180px)').matches;
+      $(stacked ? '#detail' : '#workspace').scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth', block: small ? 'start' : 'nearest' });
+      if (again || still.matches || small || !ghost.animate) return;
+      const w = front.offsetWidth, h = front.offsetHeight, read = land.classList.contains('rd-card');
+      const end = read ? to.width / w : 1.5, cx = read ? to.left + to.width / 2 : to.left + to.width / 2, cy = read ? to.top + to.height / 2 : to.top + 190;
+      ghost.className += ' bk-ghost ' + front.closest('.bk').classList[1];
+      ghost.style.cssText = `width:${w}px;height:${h}px;left:${scrollX}px;top:${scrollY}px`;
+      document.body.appendChild(ghost);
+      const at = (x, y, s, r) => `translate(${x - w / 2}px,${y - h / 2}px) perspective(900px) rotateY(${r}deg) scale(${s})`;
+      const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2;
+      if (read) land.style.visibility = 'hidden';
+      ghost.animate([
+        { transform: at(x0, y0, 1, 28), opacity: 1 },
+        { transform: at(x0 + (cx - x0) * 0.35, y0 - 26, 1 + (end - 1) * 0.3, 14), opacity: 1, offset: 0.36 },
+        { transform: at(cx, cy, end, 0), opacity: 1, offset: read ? 1 : 0.8 }
+      ].concat(read ? [] : [{ transform: at(cx, cy, end * 1.12, 0), opacity: 0 }]), { duration: read ? 520 : 560, easing: 'cubic-bezier(.3,.7,.25,1)' }).finished.catch(() => {}).then(() => { ghost.remove(); if (read) land.style.visibility = ''; });
+    }
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-book]'); if (b) pick(b.dataset.book); });
+    return { sync };
+  })();
+
+  // ───────────────────────── Reader ─────────────────────────
+  // Real pages on a hinge at their lower edge. "pos" is how far through you are: 3.4 means page four
+  // is 40% of the way down into the tray. The wheel, a drag on the page, the buttons and the keys all
+  // just move pos. Nothing runs while it is still.
+  const reader = (() => {
+    let el = null, pane = null, cards = [], n = 0, pos = 0, vel = 0, goal = null, raf = 0, last = 0, drag = null, cw = 0, ch = 0, shown = -1, lens = false, lx = 0, ly = 0, flip = null, wide = true;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), two = (i) => String(i).padStart(2, '0');
+    const src = (i, big) => pane.dir + (big ? 'large/' : '') + two(i + 1) + '.webp';
+
+    function mount(body, p, pn) {
+      pane = pn; n = pn.pages.length; pos = 0; vel = 0; goal = null; shown = -1; lens = false; drag = null; flip = null;
+      body.innerHTML = `
+        <div class="rd" role="group" aria-label="${esc(p.short)}, page by page">
+          <div class="rd-stage" id="rdStage">
+            <div class="rd-scene">${pn.pages.map((g, i) => `
+              <div class="rd-card"><div class="rd-face"><img alt="" width="1280" height="720" draggable="false" data-i="${i}"><i></i></div><div class="rd-back"><span>${i + 1}</span></div></div>`).join('')}
+            </div>
+            <div class="rd-lens" id="rdLens" hidden></div>
+          </div>
+          <div class="rd-wheel" id="rdWheel" role="slider" tabindex="0" aria-label="Page wheel" aria-valuemin="1" aria-valuemax="${n}"><canvas></canvas></div>
+          <div class="rd-tray">
+            <span class="rd-count" aria-hidden="true"><span class="rd-roll"><span id="rdRoll">${pn.pages.map((g, i) => `<b>${two(i + 1)}</b>`).join('')}</span></span><i>/ ${n}</i></span>
+            <span class="rd-title" id="rdTitle"></span>
+            <button type="button" class="btn btn-sm rd-btn" id="rdLoupe" aria-pressed="false">Loupe</button>
+            <button type="button" class="btn btn-sm rd-btn rd-step" id="rdPrev" aria-label="Previous page">‹</button>
+            <button type="button" class="btn btn-sm rd-btn rd-step" id="rdNext" aria-label="Next page">›</button>
+          </div>
+          <p class="sr-only" id="rdText" aria-live="polite"></p>
+        </div>`;
+      el = $('.rd', body); cards = $$('.rd-card', el);
+      wire(); layout(); paint();
+      if ('ResizeObserver' in window) { ro = ro || new ResizeObserver(() => { if (el) { layout(); paint(); } }); ro.disconnect(); ro.observe($('#rdStage')); }
+    }
+    let ro = null;
+    function unmount() { if (!el) return; cancelAnimationFrame(raf); raf = 0; if (ro) ro.disconnect(); el = null; cards = []; }
+
+    function layout() {
+      const st = $('#rdStage'), w = st.clientWidth, h = st.clientHeight;
+      wide = !window.matchMedia('(max-width: 760px)').matches;
+      const roomTop = wide ? 38 : 22, roomLow = wide ? 46 : 30;
+      ch = Math.floor(Math.min(h - roomTop - roomLow, (w - (wide ? 60 : 24)) * 9 / 16)); cw = Math.round(ch * 16 / 9);
+      const sc = $('.rd-scene', el);
+      sc.style.width = cw + 'px'; sc.style.height = ch + 'px'; sc.style.bottom = roomLow + 'px';
+      sc.style.perspective = ch * 4.6 + 'px'; sc.style.perspectiveOrigin = '50% ' + -ch * 0.5 + 'px';
+    }
+
+    function load(i) { const im = cards[i] && $('img', cards[i]); if (im && !im.src) im.src = src(i); }
+
+    function paint() {
+      if (!el) return;
+      const now = clamp(Math.round(pos), 0, n - 1), over = Math.max(0, pos - (n - 1));
+      cards.forEach((c, i) => {
+        const d = pos - i, k = i - pos;
+        let a, z = 0, order, on = k < 9 && d < 3.2;
+        if (i === n - 1 && d > 0) { a = -70 * d / (1 + 1.6 * d); order = 60; }
+        else if (d > 0) { a = d < 1 ? -88.5 * Math.pow(d, 1.35) : -88.5 - Math.min(d - 1, 4) * 0.45; order = 60 + i; }
+        else { const m = Math.min(k, 9); a = m * 0.55; z = -m * ch * 0.03; order = 50 - i; }
+        if (k < 3 && d < 2) load(i);
+        c.style.visibility = on ? '' : 'hidden';
+        if (!on) return;
+        c.style.zIndex = order;
+        c.style.transform = `translateZ(${z.toFixed(2)}px) rotateX(${a.toFixed(3)}deg)`;
+        c.firstElementChild.lastElementChild.style.opacity = d > 0 ? Math.min(0.62, Math.pow(-a / 90, 1.4) * 0.7).toFixed(3) : Math.min(0.6, k * 0.22).toFixed(3);
+        c.classList.toggle('now', i === now);
+      });
+      $('#rdRoll').style.transform = `translateY(${(-clamp(pos, 0, n - 1) * 100 / n).toFixed(3)}%)`;
+      wheel();
+      const title = drag && over > 0.3 ? 'Last page. Let go to rewind' : pane.pages[now].title;
+      if ($('#rdTitle').textContent !== title) $('#rdTitle').textContent = title;
+      if (now !== shown) {
+        shown = now;
+        const g = pane.pages[now], w = $('#rdWheel');
+        w.setAttribute('aria-valuenow', now + 1); w.setAttribute('aria-valuetext', `Page ${now + 1} of ${n}: ${g.title}`);
+        $('#rdPrev').disabled = now === 0; $('#rdNext').disabled = now === n - 1;
+        cards.forEach((c, i) => { const im = $('img', c); im.alt = i === now ? g.title + '. ' + g.text : ''; c.setAttribute('aria-hidden', i !== now); });
+      }
+      if (lens) look();
+    }
+
+    // A knurled thumbwheel, seen side on: ridges bunch up towards its edges as they turn away.
+    function wheel() {
+      const w = $('#rdWheel'), cv = w.firstElementChild, W = w.clientWidth, H = w.clientHeight, r = Math.min(2, devicePixelRatio || 1);
+      if (!W || !H) return;
+      if (cv.width !== Math.round(W * r) || cv.height !== Math.round(H * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); }
+      const g = cv.getContext('2d'), long = wide ? H : W, across = wide ? W : H, R = long / 2, STEP = Math.PI / 22;
+      g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
+      const turn = pos * STEP * 4 * (wide ? 1 : -1), bar = (at, size, style) => { g.fillStyle = style; if (wide) g.fillRect(0, at, across, size); else g.fillRect(at, 0, size, across); };
+      const sh = wide ? g.createLinearGradient(0, 0, 0, H) : g.createLinearGradient(0, 0, W, 0);
+      [[0, '#07090c'], [0.2, '#2a323c'], [0.46, '#6b7787'], [0.6, '#4a5461'], [0.82, '#1d232b'], [1, '#050608']].forEach(([o, c]) => sh.addColorStop(o, c));
+      g.fillStyle = sh; g.fillRect(0, 0, W, H);
+      for (let j = Math.ceil((-Math.PI / 2 - turn) / STEP); ; j++) {
+        const a = j * STEP + turn;
+        if (a >= Math.PI / 2) break;
+        const y = R + Math.sin(a) * R, c = Math.cos(a), page = ((j % 4) + 4) % 4 === 0;
+        bar(y, Math.max(0.5, 3.4 * c), 'rgba(4,6,9,' + (0.35 + 0.4 * c) + ')');
+        bar(y - 1.2 * c, Math.max(0.4, 1.2 * c), page ? 'rgba(240,176,63,' + 0.95 * c + ')' : 'rgba(255,255,255,' + 0.2 * c + ')');
+      }
+    }
+
+    function tick(t) {
+      raf = 0;
+      if (!el) return;
+      const dt = Math.min(0.04, (t - last) / 1000 || 0.016); last = t;
+      if (!drag) {
+        if (flip) {
+          const q = Math.min(1, (t - flip.t) / flip.ms), e = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;
+          pos = flip.a + (flip.b - flip.a) * e;
+          if (q === 1) { pos = flip.b; flip = null; }
+        } else {
+          if (goal == null) {
+            vel *= Math.exp(-2.6 * dt); pos = clamp(pos + vel * dt, -0.12, n - 0.88);
+            if (pos < 0 || pos > n - 1 || Math.abs(vel) < 1.6) goal = clamp(Math.round(pos + vel * 0.16), 0, n - 1);
+          }
+          if (goal != null) {
+            for (let s = 0; s < 4; s++) { vel += ((goal - pos) * 190 - vel * 25) * dt / 4; pos += vel * dt / 4; }
+            if (Math.abs(goal - pos) < 0.002 && Math.abs(vel) < 0.02) { pos = goal; vel = 0; goal = null; paint(); say(); return; }
+          }
+        }
+        paint();
+        if (!flip && goal == null && !vel) { say(); return; }
+      } else paint();
+      if (!drag) wake();
+    }
+    const wake = () => { if (!raf && el) { if (!last || performance.now() - last > 100) last = performance.now(); raf = requestAnimationFrame(tick); } };
+    const say = () => { const g = pane.pages[shown]; $('#rdText').textContent = `Page ${shown + 1} of ${n}. ${g.title}. ${g.text}`; };
+    function go(i) {
+      i = clamp(i, 0, n - 1);
+      if (still.matches) { pos = i; vel = 0; goal = null; flip = null; paint(); say(); return; }
+      flip = null; goal = i; wake();
+    }
+    const at = () => (goal != null ? goal : flip ? flip.b : Math.round(pos));
+    function rewind() { vel = 0; goal = null; if (still.matches) { go(0); return; } flip = { a: pos, b: 0, t: performance.now(), ms: 1500 }; wake(); }
+
+    function look() {
+      const L = $('#rdLens'), st = $('#rdStage').getBoundingClientRect(), sc = $('.rd-scene', el).getBoundingClientRect(), Z = wide ? 2.1 : 2.8, R = L.offsetWidth / 2;
+      lx = clamp(lx, 0, cw); ly = clamp(ly, 0, ch);
+      L.style.transform = `translate(${sc.left - st.left + lx - R}px,${sc.top - st.top + ly - R}px)`;
+      L.style.backgroundImage = `url("${src(shown, true)}"), url("${src(shown)}")`;
+      L.style.backgroundSize = cw * Z + 'px ' + ch * Z + 'px';
+      const p = `${R - lx * Z}px ${R - ly * Z}px`; L.style.backgroundPosition = p + ', ' + p;
+    }
+    function setLens(v) {
+      lens = v; $('#rdLens').hidden = !v; $('#rdLoupe').setAttribute('aria-pressed', v); el.classList.toggle('loupe', v);
+      if (v) { lx = cw * 0.4; ly = ch * 0.45; look(); }
+    }
+
+    function wire() {
+      const stage = $('#rdStage'), w = $('#rdWheel');
+      const start = (e, mode) => { drag = { mode, id: e.pointerId, x: e.clientX, y: e.clientY, from: pos, moved: 0, t: e.timeStamp, v: 0 }; vel = 0; goal = null; flip = null; };
+      const move = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y, touch = e.pointerType === 'touch';
+        drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
+        let to = drag.from + (drag.mode === 'wheel' ? (wide ? dy : -dx) / 34 : touch ? -dx / (cw * 0.62) : (Math.abs(dy) > Math.abs(dx) ? dy : -dx) / (ch * 0.8));
+        if (to < 0) to = to / (1 - to * 3); else if (to > n - 1) { const o = to - n + 1; to = n - 1 + o / (1 + o * 0.5); }
+        const dt = (e.timeStamp - drag.t) / 1000;
+        if (dt > 0) { drag.v = drag.v * 0.5 + (to - pos) / dt * 0.5; drag.t = e.timeStamp; }
+        pos = to; wake();
+      };
+      const end = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const g = drag; drag = null;
+        if (g.moved < 5 && e.type === 'pointerup' && g.mode === 'page') { go(Math.round(g.from) + 1); return; }
+        if (pos > n - 1 + 0.7) { rewind(); return; }
+        if (still.matches) { go(Math.round(pos)); return; }
+        vel = e.timeStamp - g.t > 90 ? 0 : clamp(g.v, -16, 16);
+        if (g.mode === 'page') { goal = clamp(Math.round(pos + clamp(vel * 0.18, -0.6, 0.6)), 0, n - 1); }
+        wake();
+      };
+      stage.addEventListener('pointerdown', (e) => {
+        if (e.button) return;
+        if (lens) { aim(e); stage.setPointerCapture(e.pointerId); return; }
+        if (!e.target.closest('.rd-card')) return;
+        start(e, 'page'); stage.setPointerCapture(e.pointerId);
+      });
+      const aim = (e) => { const r = $('.rd-scene', el).getBoundingClientRect(); lx = e.clientX - r.left; ly = e.clientY - r.top - (e.pointerType === 'touch' ? 74 : 0); look(); };
+      stage.addEventListener('pointermove', (e) => { if (lens) { if (e.pointerType !== 'touch' || e.buttons) aim(e); } else move(e); });
+      ['pointerup', 'pointercancel'].forEach((t) => { stage.addEventListener(t, end); w.addEventListener(t, end); });
+      w.addEventListener('pointerdown', (e) => { if (e.button) return; start(e, 'wheel'); w.setPointerCapture(e.pointerId); });
+      w.addEventListener('pointermove', move);
+      w.addEventListener('keydown', (e) => {
+        const to = { ArrowRight: at() + 1, ArrowDown: at() + 1, PageDown: at() + 1, ArrowLeft: at() - 1, ArrowUp: at() - 1, PageUp: at() - 1, Home: 0, End: n - 1 }[e.key];
+        if (to == null || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault(); go(to);
+      });
+      $('#rdPrev').addEventListener('click', () => go(at() - 1));
+      $('#rdNext').addEventListener('click', () => go(at() + 1));
+      $('#rdLoupe').addEventListener('click', () => setLens(!lens));
+      $('#rdLoupe').addEventListener('keydown', (e) => {
+        const m = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+        if (lens && m) { e.preventDefault(); lx += m[0] * cw * 0.06; ly += m[1] * ch * 0.08; look(); }
+        else if (lens && e.key === 'Escape') setLens(false);
+      });
+    }
+    return { mount, unmount, get state() { return { pos, vel, goal, n, cw, ch, lens, running: !!raf }; } };
+  })();
+
   // ───────────────────────── Watchlist ─────────────────────────
   function renderWatch() {
+    shelf.sync();
     const list = projects.filter((p) => state.filter === 'all' || p.group === state.filter);
     $('#watchCount').textContent = list.length + (list.length === 1 ? ' item' : ' items');
     $('#watchList').innerHTML = list.map((p) => {
@@ -585,6 +841,8 @@
     const pane = previewContent[p.id].panes[state.tab];
     const body = $('#dBody');
     body.scrollTop = 0;
+    reader.unmount();
+    $('#detail').classList.toggle('reading', pane.type === 'reader');
 
     if (pane.type === 'overview') {
       body.innerHTML = `<ul class="hl">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
@@ -612,6 +870,8 @@
           <h4>${esc(s.title)}</h4>
           <p>${esc(s.body)}</p>
         </div>`).join('')}</div>`;
+    } else if (pane.type === 'reader') {
+      reader.mount(body, p, pane);
     } else if (pane.type === 'charts') {
       renderCharts(body);
     }
@@ -625,7 +885,7 @@
     renderDetail();
     try { history.replaceState(null, '', '#' + id); } catch (e) {}
     if (scroll) {
-      const target = window.matchMedia('(max-width: 760px)').matches ? $('#detail') : $('#research');
+      const target = window.matchMedia('(max-width: 760px)').matches ? $('#detail') : $('#workspace');
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }

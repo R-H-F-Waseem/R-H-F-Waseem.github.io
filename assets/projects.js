@@ -3,6 +3,7 @@
 const projects = [
   {
     id: 'syk-dcf',
+    leaves: [19, 'sheets'],
     watch: 'DCF implied',
     sym: 'SYK',
     short: 'Stryker DCF model',
@@ -35,6 +36,7 @@ const projects = [
   },
   {
     id: 'syk-swot',
+    leaves: [9, 'pages'],
     watch: 'est. overvalued',
     sym: 'SYK.WP',
     short: 'Stryker M&A white paper',
@@ -67,6 +69,7 @@ const projects = [
   },
   {
     id: 'portfolio-report',
+    leaves: [8, 'pages'],
     watch: 'sim. return',
     sym: 'PORT',
     short: 'Portfolio trading report',
@@ -99,6 +102,7 @@ const projects = [
   },
   {
     id: 'findex-plan',
+    leaves: [9, 'pages'],
     watch: 'Pro tier',
     sym: 'FNDX',
     short: 'FINDEX marketing plan',
@@ -131,6 +135,7 @@ const projects = [
   },
   {
     id: 'findex-deck',
+    leaves: [13, 'slides'],
     watch: 'slides',
     sym: 'FNDX.D',
     short: 'FINDEX pitch deck',
@@ -163,6 +168,7 @@ const projects = [
   },
   {
     id: 'econometrics',
+    leaves: [10, 'notebooks'],
     watch: 'notebooks',
     sym: 'ECON',
     short: 'Econometrics with Python',
@@ -433,8 +439,28 @@ plt.scatter(GGapData["ggi"], GGapData["MGGap"])
     ]
   },
   'findex-deck': {
-    tabs: ['Highlights', 'Slides'],
+    tabs: ['Flip through', 'Highlights', 'Slides'],
     panes: [
+      {
+        // The deck's own slides, exported from the file in downloads/. "text" is what each one says.
+        type: 'reader',
+        dir: 'assets/reader/findex-deck/',
+        pages: [
+          { title: 'FINDEX', text: 'Harminder Singh, Harris Waseem.' },
+          { title: 'Table of Contents', text: 'What is FINDEX? The Problem & Opportunity. Our Background. What FINDEX Does. Market Positioning. Strategic Focus & Mission. Goals & Competitive Advantage. SWOT Analysis. Target Market & Positioning. Product & Pricing. Conclusion.' },
+          { title: 'FINDEX: Financial Index Engine', text: 'SaaS-based platform that aggregates and ranks financial articles in real time. Uses keyword tokenization and correlation analysis to surface relevant information. Designed for individuals and organizations priced out of institutional platforms. Focuses on clarity, accessibility, and affordability rather than exhaustive datasets.' },
+          { title: 'The Problem FINDEX Addresses', text: 'Financial information is fragmented, unstructured, and time-consuming to process. Institutional tools are powerful but prohibitively expensive. Free platforms lack depth, reliability, and prioritization. Growing demand for data-driven decision tools among non-institutional users.' },
+          { title: 'Company Overview', text: 'Founded in 2025 in response to rising demand for affordable financial analytics. Built by finance students and early-career professionals. Developed with Python-based data processing and NLP techniques. Cloud-based SaaS model designed for scalable growth.' },
+          { title: 'Platform Capabilities', text: 'Aggregates financial news from multiple reputable sources. Tokenizes and filters key terms to remove irrelevant content. Ranks articles based on relevance to market activity. Delivers insights through a streamlined, user-friendly dashboard.' },
+          { title: 'Where FINDEX Fits', text: 'Targets individual investors, students, and small organizations. Serves as a complementary alternative to Bloomberg and FactSet. Emphasizes affordability, impartiality, and usability. Avoids advisory or instructional positioning to reduce regulatory risk.' },
+          { title: 'Strategic Focus & Mission', text: 'Democratize financial information. Affordable, accurate, actionable insights. SaaS platform (B2C + B2B).' },
+          { title: 'Goals & Competitive Advantage', text: '1,500 users (18 months). Enterprise launch by Year 2. Profitability by Year 3. AI tokenization & ranking.' },
+          { title: 'SWOT Analysis', text: 'Strengths: Affordable, simple UI. Weaknesses: New brand, limited funding. Opportunities: Students, small firms. Threats: Bloomberg, FactSet.' },
+          { title: 'Target Market & Positioning', text: 'Finance students. Individual investors. Small firms & universities. “Affordable Bloomberg alternative”.' },
+          { title: 'Product & Pricing', text: 'Free: limited access. Pro: $20/month. Enterprise: $75/month. Custom dashboards & alerts.' },
+          { title: 'Conclusion', text: 'FINDEX addresses a growing demand for accessible financial analytics. Balances professional-grade insight with consumer-friendly pricing. Positioned to scale from individual users to enterprise clients. Represents a practical, realistic entry into a rapidly growing analytics market.' }
+        ]
+      },
       { type: 'overview' },
       {
         type: 'slides',
