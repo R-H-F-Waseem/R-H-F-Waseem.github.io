@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flex the model (mockup)</title>
+<!-- Mockup only. Everything between "FEATURE" marks is meant to move to the site; the rest is a stand-in
+     for the page around it. Tokens and class names match assets/styles.css. -->
+<style>
+/* Stand-in: the site's tokens and the few shared classes this block uses */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 100 700; src: url(../../assets/fonts/plex-sans-var.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 400; src: url(../../assets/fonts/plex-mono-400.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 600; src: url(../../assets/fonts/plex-mono-600.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans Condensed'; font-weight: 600; src: url(../../assets/fonts/plex-cond-600.woff2) format('woff2'); }
+:root {
+  color-scheme: dark;
+  --bg: #0a0d11; --panel: #10151b; --panel-2: #161c24; --line: #222b36; --line-strong: #323e4d;
+  --text: #dfe5ec; --muted: #8a97a6; --accent: #f0b03f; --accent-ink: #1a1205;
+  --up: #35c27a; --down: #ff615c; --series: #338ced;
+  --f-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --f-cond: 'IBM Plex Sans Condensed', 'Arial Narrow', 'IBM Plex Sans', sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eceae3; --panel: #fbfaf6; --panel-2: #f2f0e9; --line: #d9d4c7; --line-strong: #bcb5a4;
+  --text: #14171b; --muted: #59626e; --accent: #8f6208; --accent-ink: #ffffff;
+  --up: #11743f; --down: #b3261e; --series: #257de0;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--text); font: 15px/1.55 var(--f-sans); }
+h1, h2, p { margin: 0; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mock-bar { max-width: 900px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.panel { max-width: 900px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 18px; }
+.btn { padding: 6px 11px; border: 1px solid var(--line-strong); border-radius: 3px; background: none; font: 600 12.5px var(--f-cond); letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
+.btn:hover { border-color: var(--text); }
+.chart-title { font-family: var(--f-cond); font-weight: 600; font-size: 15px; }
+.chart-sub { font-size: 12.5px; color: var(--muted); }
+
+/* ── FEATURE: flex the model ── */
+.flex { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 12px 26px; margin-top: 12px; }
+.fx-map { position: relative; grid-row: 1 / span 2; height: 350px; }
+.fx-map canvas, .fx-map svg { position: absolute; display: block; }
+.fx-map svg { inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.fx-map text { font-family: var(--f-mono); font-size: 11px; fill: var(--muted); }
+.fx-map .side { font-family: var(--f-sans); font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+.fx-map .frame { fill: none; stroke: var(--line-strong); }
+.fx-map .iso { fill: none; stroke: var(--text); stroke-opacity: 0.2; }
+.fx-map .mkt { fill: none; stroke: var(--text); stroke-width: 2; stroke-dasharray: 6 4; }
+.fx-map .mkt-lab { fill: var(--text); font-weight: 600; }
+.fx-map .cross { stroke: var(--accent); stroke-opacity: 0.55; }
+.fx-map .home { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.fx-area { position: absolute; cursor: crosshair; }
+.fx-dot { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; cursor: grab; touch-action: none; will-change: transform; }
+.fx-dot::after { content: ''; position: absolute; inset: 13px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); transition: inset 0.12s; }
+.fx-dot:hover::after, .is-drag .fx-dot::after { inset: 10px; }
+.is-drag, .is-drag * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.fx-read { align-self: start; }
+.fx-px { font: 600 38px/1.1 var(--f-mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.fx-gap { min-height: 3.1em; margin-top: 4px; font-size: 13.5px; }
+.fx-gap b { font-variant-numeric: tabular-nums; }
+.fx-ctl { align-self: end; display: grid; gap: 12px; }
+.fx-ctl label { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.fx-ctl output { font: 600 13px var(--f-mono); font-variant-numeric: tabular-nums; }
+.fx-ctl input { display: block; width: 100%; height: 24px; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer; }
+.fx-ctl input:focus-visible { outline-offset: 0; border-radius: 3px; }
+.fx-ctl .btn { justify-self: start; }
+.fx-ctl .btn:disabled { opacity: 0.4; cursor: default; border-color: var(--line-strong); }
+.fx-note { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+.fx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 760px) {
+  .flex { grid-template-columns: minmax(0, 1fr); }
+  .fx-map { grid-row: auto; order: 1; height: 300px; }
+  .fx-ctl { order: 2; }
+  .fx-note { order: 3; }
+  .fx-gap { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .fx-dot::after { transition: none; } }
+/* ── /FEATURE ── */
+</style>
+</head>
+<body>
+<div class="mock-bar"><span>Mockup. Sits under the scenario chart on the Stryker Charts tab. Sample price, not live.</span><button class="btn" id="theme" type="button">Light</button></div>
+<main class="panel">
+  <!-- FEATURE -->
+  <div class="chart-title">Flex the model</div>
+  <div class="chart-sub">Drag the point, or use the sliders, to change the two assumptions that matter most in my advanced DCF</div>
+  <div class="flex" id="flex">
+    <div class="fx-read">
+      <div class="chart-sub">Implied share price</div>
+      <div class="fx-px" id="fxPx">$282.47</div>
+      <p class="fx-gap" id="fxGap"></p>
+    </div>
+    <div class="fx-map" id="fxMap" aria-hidden="true">
+      <canvas id="fxField"></canvas>
+      <svg id="fxSvg"></svg>
+      <div class="fx-area" id="fxArea"></div>
+      <div class="fx-dot" id="fxDot"></div>
+    </div>
+    <div class="fx-ctl">
+      <div><label for="fxW">Discount rate (WACC) <output id="fxWo" for="fxW"></output></label><input id="fxW" type="range" min="7.5" max="10" step="0.01"></div>
+      <div><label for="fxG">Terminal growth <output id="fxGo" for="fxG"></output></label><input id="fxG" type="range" min="2" max="4.5" step="0.01"></div>
+      <button class="btn" id="fxBack" type="button">Back to my case</button>
+    </div>
+    <p class="fx-note" id="fxNote"></p>
+    <div class="fx-sr" id="fxSay" aria-live="polite"></div>
+  </div>
+  <!-- /FEATURE -->
+</main>
+
+<script>
+/* FEATURE */
+(() => {
+  // Inputs of the advanced DCF (2026–2031), from the workbook in downloads/: free cash flow in $M, net debt
+  // in $M, diluted shares in millions. The sixth cash flow feeds the terminal value only, as in the workbook.
+  const MODEL = { fcf: [6428.449, 5563.001, 6388.214, 6716.135, 7641.888, 8144.628], debt: 9193.286, shares: 386.5, w: 8.757796, g: 3 };
+  const W = [7.5, 10], G = [2, 4.5];
+  let market = 291.20;   // on the site: the delayed SYK quote; without one, the market line and its sentences are left out
+
+  const $ = (id) => document.getElementById(id);
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (v, r) => Math.max(r[0], Math.min(r[1], v));
+  const usd = (v) => '$' + v.toFixed(2);
+
+  function worth(w, g) {
+    const k = 1 + w / 100;
+    let pv = 0;
+    for (let i = 0; i < 5; i++) pv += MODEL.fcf[i] / Math.pow(k, i + 1);
+    const tv = MODEL.fcf[5] / ((w - g) / 100) / Math.pow(k, 5);
+    return { price: (pv + tv - MODEL.debt) / MODEL.shares, tail: tv / (pv + tv) };
+  }
+  // The WACC that gives a price at this growth rate. The price only falls as WACC rises, so halving finds it.
+  function rateFor(price, g) {
+    let lo = g + 0.05, hi = 40;
+    for (let i = 0; i < 44; i++) { const m = (lo + hi) / 2; if (worth(m, g).price > price) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+
+  const root = $('flex'), map = $('fxMap'), svg = $('fxSvg'), field = $('fxField'), area = $('fxArea'), dot = $('fxDot');
+  const at = { w: MODEL.w, g: MODEL.g };
+  let box = null, raf = 0, glide = 0, sayT = 0;
+  const X = (w) => box.l + (w - W[0]) / (W[1] - W[0]) * box.w;
+  const Y = (g) => box.t + (G[1] - g) / (G[1] - G[0]) * box.h;
+  const home = () => Math.abs(at.w - MODEL.w) < 1e-6 && Math.abs(at.g - MODEL.g) < 1e-6;
+
+  // The map: drawn once per size, theme or market price. Dragging only moves the point and the text.
+  function draw() {
+    const cw = map.clientWidth, ch = map.clientHeight;
+    if (!cw) return;
+    box = { l: 40, t: 22, w: cw - 40 - 44, h: ch - 22 - 40 };
+    [field, area].forEach((el) => { el.style.left = box.l + 'px'; el.style.top = box.t + 'px'; el.style.width = box.w + 'px'; el.style.height = box.h + 'px'; });
+    const css = getComputedStyle(document.documentElement), hex = (n) => { const v = css.getPropertyValue(n).trim(); return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)); };
+    const up = hex('--up'), down = hex('--down'), nx = 120, ny = 90;
+    field.width = nx; field.height = ny;
+    const c = field.getContext('2d'), im = c.createImageData(nx, ny);
+    if (market) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const gap = worth(W[0] + (i + 0.5) / nx * (W[1] - W[0]), G[1] - (j + 0.5) / ny * (G[1] - G[0])).price / market - 1;
+      const col = gap > 0 ? up : down, p = (j * nx + i) * 4;
+      im.data[p] = col[0]; im.data[p + 1] = col[1]; im.data[p + 2] = col[2]; im.data[p + 3] = 255 * Math.min(0.42, 0.05 + Math.abs(gap) * 0.75);
+    }
+    c.putImageData(im, 0, 0);
+
+    const line = (price) => { let d = ''; for (let i = 0; i <= 50; i++) { const g = G[0] + i / 50 * (G[1] - G[0]); d += (i ? 'L' : 'M') + X(rateFor(price, g)).toFixed(1) + ',' + Y(g).toFixed(1); } return d; };
+    // A line leaves the map through the top edge or the right one; its price is written there.
+    const tag = (price, cls, text) => {
+      const w = rateFor(price, G[1]);
+      if (w <= W[1]) return X(w) < box.l + 48 ? '' : `<text class="${cls}" x="${X(w).toFixed(1)}" y="${box.t - 7}" text-anchor="middle">${text}</text>`;
+      let lo = G[0], hi = G[1];
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (rateFor(price, m) < W[1]) lo = m; else hi = m; }
+      return `<text class="${cls}" x="${box.l + box.w + 6}" y="${(Y(lo) + 4).toFixed(1)}">${text}</text>`;
+    };
+    const least = worth(W[1], G[0]).price, most = worth(W[0], G[1]).price;
+    const isos = [150, 200, 250, 300, 350, 400, 500, 600].filter((p) => p > least && p < most && (!market || Math.abs(p / market - 1) > 0.12));
+    let s = `<clipPath id="fxClip"><rect x="${box.l}" y="${box.t}" width="${box.w}" height="${box.h}"/></clipPath><g clip-path="url(#fxClip)">`;
+    s += isos.map((p) => `<path class="iso" d="${line(p)}"/>`).join('');
+    const inMap = market > least && market < most;
+    if (inMap) s += `<path class="mkt" d="${line(market)}"/>`;
+    s += `<line class="cross" id="fxVx" y1="${box.t}" y2="${box.t + box.h}"/><line class="cross" id="fxHx" x1="${box.l}" x2="${box.l + box.w}"/></g>`;
+    s += `<rect class="frame" x="${box.l}" y="${box.t}" width="${box.w}" height="${box.h}"/><circle class="home" cx="${X(MODEL.w)}" cy="${Y(MODEL.g)}" r="5"/>`;
+    s += isos.map((p) => tag(p, '', '$' + p)).join('') + (inMap ? tag(market, 'mkt-lab', 'Market') : '');
+    if (inMap) s += `<text class="side" x="${box.l + 10}" y="${box.t + 20}">Model value above the market</text><text class="side" x="${box.l + box.w - 10}" y="${box.t + box.h - 12}" text-anchor="end">Model value below the market</text>`;
+    [7.5, 8, 8.5, 9, 9.5, 10].forEach((w) => { s += `<text x="${X(w)}" y="${box.t + box.h + 16}" text-anchor="middle">${w}%</text>`; });
+    [2, 2.5, 3, 3.5, 4, 4.5].forEach((g) => { s += `<text x="${box.l - 6}" y="${Y(g) + 4}" text-anchor="end">${g}%</text>`; });
+    s += `<text x="${box.l + box.w / 2}" y="${box.t + box.h + 34}" text-anchor="middle">WACC →</text><text x="${box.l - 34}" y="${box.t - 7}">Growth ↑</text>`;
+    svg.innerHTML = s;
+    show();
+  }
+
+  function show() {
+    raf = 0;
+    if (!box) return;
+    const x = X(at.w), y = Y(at.g), v = worth(at.w, at.g);
+    dot.style.transform = `translate(${x}px,${y}px)`;
+    const vx = $('fxVx'), hx = $('fxHx');
+    vx.setAttribute('x1', x); vx.setAttribute('x2', x); hx.setAttribute('y1', y); hx.setAttribute('y2', y);
+    $('fxPx').textContent = usd(v.price);
+    const gap = market ? (market / v.price - 1) * 100 : 0, near = Math.abs(gap) < 0.05;
+    const gapText = !market ? '' : near ? `That is what SYK trades for, ${usd(market)}.` : `SYK at ${usd(market)} trades <b>${Math.abs(gap).toFixed(1)}% ${gap > 0 ? 'above' : 'below'}</b> this value.`;
+    $('fxGap').innerHTML = gapText;
+    $('fxWo').textContent = at.w.toFixed(2) + '%'; $('fxGo').textContent = at.g.toFixed(2) + '%';
+    $('fxW').value = at.w; $('fxG').value = at.g;
+    $('fxW').setAttribute('aria-valuetext', at.w.toFixed(2) + ' percent'); $('fxG').setAttribute('aria-valuetext', at.g.toFixed(2) + ' percent');
+    $('fxBack').disabled = home();
+    const r = market ? rateFor(market, at.g) : 0;
+    $('fxNote').textContent = (market ? `At ${at.g.toFixed(2)}% growth, the market price implies a WACC of ${r.toFixed(2)}%. ` : '') +
+      `Cash flows after 2030 make up ${Math.round(v.tail * 100)}% of the enterprise value. The ring marks my case: 8.76% and 3.00%.`;
+    clearTimeout(sayT);
+    sayT = setTimeout(() => { $('fxSay').textContent = `Implied share price ${usd(v.price)}. ` + $('fxGap').textContent; }, 600);
+  }
+  const ask = () => { if (!raf) raf = requestAnimationFrame(show); };
+
+  // The exact WACC behind "8.76%" is used whenever the control reads 8.76, so the published value comes back.
+  function put(w, g) {
+    at.w = clamp(w, W); at.g = clamp(g, G);
+    if (Math.abs(at.w - MODEL.w) < 0.005) at.w = MODEL.w;
+    if (Math.abs(at.g - MODEL.g) < 0.005) at.g = MODEL.g;
+    ask();
+  }
+  function goHome() {
+    cancelAnimationFrame(glide);
+    if (still.matches) return put(MODEL.w, MODEL.g);
+    const a = { ...at }, t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, Math.max(0, (t - t0) / 520)), e = 1 - Math.pow(1 - k, 3) * Math.cos(k * 5);   // a small overshoot, then rest
+      put(a.w + (MODEL.w - a.w) * e, a.g + (MODEL.g - a.g) * e);
+      if (k < 1) glide = requestAnimationFrame(step); else put(MODEL.w, MODEL.g);
+    };
+    glide = requestAnimationFrame(step);
+  }
+
+  // Mouse: press anywhere on the map. Touch: tap the map to place the point, or drag the point itself, so a
+  // finger that lands elsewhere on the map still scrolls the page.
+  let drag = null;
+  function from(e, off) {
+    const r = map.getBoundingClientRect();
+    put(W[0] + (e.clientX - off[0] - r.left - box.l) / box.w * (W[1] - W[0]), G[1] - (e.clientY - off[1] - r.top - box.t) / box.h * (G[1] - G[0]));
+  }
+  function start(e, off) {
+    if (e.button) return;
+    e.preventDefault();
+    cancelAnimationFrame(glide);
+    drag = { id: e.pointerId, off };
+    dot.setPointerCapture(e.pointerId);
+    root.classList.add('is-drag');
+    from(e, off);
+  }
+  dot.addEventListener('pointerdown', (e) => { const r = map.getBoundingClientRect(); start(e, [e.clientX - r.left - X(at.w), e.clientY - r.top - Y(at.g)]); });
+  area.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') start(e, [0, 0]); });
+  area.addEventListener('click', (e) => { if (e.pointerType !== 'mouse') { cancelAnimationFrame(glide); from(e, [0, 0]); } });
+  dot.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) from(e, drag.off); });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null;
+    root.classList.remove('is-drag');
+    if (Math.hypot(X(at.w) - X(MODEL.w), Y(at.g) - Y(MODEL.g)) < 7) put(MODEL.w, MODEL.g);   // let go beside the ring: it clicks home
+  };
+  dot.addEventListener('pointerup', end);
+  dot.addEventListener('pointercancel', end);
+  $('fxW').addEventListener('input', (e) => { cancelAnimationFrame(glide); put(+e.target.value, at.g); });
+  $('fxG').addEventListener('input', (e) => { cancelAnimationFrame(glide); put(at.w, +e.target.value); });
+  $('fxBack').addEventListener('click', () => { goHome(); $('fxW').focus({ preventScroll: true }); });
+
+  new ResizeObserver(draw).observe(map);
+  window.flexModel = { worth, rateFor, at, draw, setMarket: (p) => { market = p; draw(); } };   // mockup only, for checks
+  draw();
+})();
+/* /FEATURE */
+
+document.getElementById('theme').addEventListener('click', (e) => {
+  const light = document.documentElement.dataset.theme !== 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  e.target.textContent = light ? 'Dark' : 'Light';
+  window.flexModel.draw();
+});
+</script>
+</body>
+</html>

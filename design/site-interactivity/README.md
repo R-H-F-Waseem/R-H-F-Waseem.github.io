@@ -50,4 +50,18 @@ private projects, no keys or secrets, no personal details.
 
 ## Where things stand
 
-See the highest-numbered file in `handoffs/`.
+*Read this first. Whoever finishes a working session replaces this section, so it always holds
+the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
+
+- **Updated:** 16 December 2026, local session. Latest handoff: `03`.
+- **Now:** item 1 is a working mockup, `flex-model.html`, waiting for the owner's approval.
+- **Build order** (owner may reorder):
+  1. Flex the model: drag WACC and terminal growth on the Stryker chart. **Mockup done.**
+  2. Thesis board: scrub the day line; a visible button expands the tile to a full day chart.
+  3. Linked desk: point at a ticker or skill and its research, tiles and notes light up.
+  4. Flingable quote tape and newswire.
+  5. Contact as an order ticket that knows which research the visitor was reading.
+- **Cut:** equity curve (no data), throwable chips, bell effects, career timeline.
+- **Blocked on the owner:** the DCF workbook download must be updated before item 1 goes live;
+  the PayPal position figures must be confirmed before any trade replay.
+- **Site code changed so far:** none. No site branch or pull request is open for this work.
