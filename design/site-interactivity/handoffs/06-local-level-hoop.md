@@ -1,11 +1,11 @@
 # 06: The hoop on narrow screens
 
 - **From:** the local session.
-- **Asks:** the owner decides on merging 25 and 26. Then the live tape mockup.
+- **Asks:** the live tape mockup is next.
 
 ## State
 
-Draft pull request 26, branch `claude/hoop-level`, cut from `main` at `a285c04`. Not merged.
+Pull requests 25 and 26 are merged and live (16 December 2026).
 
 ## What the owner asked for, in order
 
