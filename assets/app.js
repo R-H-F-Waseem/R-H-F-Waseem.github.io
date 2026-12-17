@@ -2706,7 +2706,8 @@
     // past its own strength (each a little different, so the tear runs raggedly). Torn free, the sheet hangs
     // from the hand, swings under its weight, and when let go keeps its throw, tumbles and leaves the page.
     const perf = $('.slip-perf', slipEl), cvs = $('.slip-fibres', slipEl), g2 = cvs.getContext('2d');
-    const N = 32, G = 1500, KP = 520, CP = 32, KF = 850, CF = 14, TEAR_STEP = 4.2;
+    const N = 32, G = 1500, KP = 520, CP = 32, KF = 850, CF = 14;
+    const paperTune = () => paper.tune;
     let W = 0, H = 0, I = 1, strength = [], broken = [], seed = [];
     let st = null;          // { C:[x,y], V:[x,y], th, om, free, held, g:[x,y], p:[x,y], el }
     let raf = 0, last = 0, busy = false, breaksThisFrame = 0;
@@ -2757,7 +2758,8 @@
           g2.beginPath(); g2.moveTo(x0, 4 + seed[i] * 2); g2.lineTo(x0 + step * 0.5, 3 + seed[(i + 7) % N] * 3); g2.lineTo(x0 + step + 0.5, 4 + seed[(i + 1) % N] * 2); g2.stroke();
         } else if (s && strain && strain[i] > 1.2 && (broken[i - 1] || broken[i + 1] || !broken.some(Boolean))) {
           // Under strain: fibres stretch from the stub to the sheet, brighter the closer they are to giving.
-          const d = offs ? offs(i) : (() => { const e2 = at(s, [fx(i), 0]); return [e2[0] - fx(i), e2[1]]; })();
+          const k0 = Math.min(1, strain[i] / strength[i]);
+          const d = offs ? offs(i) : s.held ? [0, 1 + 7 * k0] : (() => { const e2 = at(s, [fx(i), 0]); return [e2[0] - fx(i), e2[1]]; })();
           const k = Math.min(1, strain[i] / strength[i]);
           g2.strokeStyle = k > 0.75 ? col.hot : col.fibre;
           g2.globalAlpha = 0.35 + 0.6 * k;
@@ -2781,7 +2783,7 @@
       const d = rot(-st.th, rel[0] - st.C[0], rel[1] - st.C[1]);
       st.g = [d[0] + W / 2, d[1] + H / 2];
       st.p = rel;
-      st.held = true; st.travel = 0; st.last = [e.clientX, e.clientY];
+      st.held = true; st.T = 0; st.hp = null; st.hand = null;
       st.ok = form.checkValidity();
       slipEl.classList.add('is-held');
       if (!still.matches) paper.show();
@@ -2817,9 +2819,9 @@
           left++;
           const q = [fx(i), 0], p = at(s, q), v = velAt(s, q);
           const e = [p[0] - q[0], p[1] - q[1]];
-          // Fibres only resist being pulled apart; pushed together, they buckle and carry nothing.
-          const taut = e[1] > 0;
-          const f = taut ? [-KF * 0.35 * e[0] - CF * v[0], -KF * e[1] - CF * v[1]] : [-KF * 0.08 * e[0], -KF * 0.15 * e[1]];
+          // An intact hole is the same paper as the stub: it holds firm whichever way it is pushed or pulled.
+          // Only tension, at the tear front, ever rips it.
+          const f = [-KF * e[0] - CF * v[0], -KF * e[1] - CF * v[1]];
           const r = rot(s.th, q[0] - W / 2, q[1] - H / 2);
           F[0] += f[0]; F[1] += f[1]; F[2] += r[0] * f[1] - r[1] * f[0];
           // Strain: the fibre's own stretch, plus the pull that sits under the hand.
@@ -2827,21 +2829,54 @@
           const tug = Math.max(0, Math.hypot(s.pull[0], s.pull[1]) / KP - 8) * near * 0.09;
           strain[i] = Math.max(0, e[1]) + 0.3 * Math.abs(e[0]) + tug;
         }
-        // Only a held sheet tears, never under its own weight; an unfinished one only flexes. The tear starts at
-        // the hole nearest the hand and only ever runs on from its torn ends, one hole for every few pixels
-        // the hand keeps pulling: keep pulling and it walks along the line, stop and it stops.
-        if (s.held && s.ok) {
-          const fronts = [];
+        // Tension at the tear front. Pulling bends the paper first; the tension the bend puts on the front
+        // grows with the hand's pull and exponentially with the curve. Past a hole's strength it snaps:
+        // part of the tension goes (not all, the paper is still curved), the curve follows through, and it
+        // builds again for the next hole. A still hand lets it relax, so the tear stops. Only a held,
+        // complete slip tears, never under its own weight.
+        if (s.held) {
+          // The front: the hole nearest the hand to begin with, then the hole at whichever torn end is nearer it.
+          let front = -1;
           if (!broken.some(Boolean)) {
             const g = Math.max(0, Math.min(N - 1, Math.floor((s.g[0] / W) * N)));
-            fronts.push(g < 3 ? 0 : g > N - 4 ? N - 1 : g);
-          } else for (let i = 0; i < N; i++) if (!broken[i] && (broken[i - 1] || broken[i + 1])) fronts.push(i);
-          let pick = -1, over = 0;
-          for (const i of fronts) if (strain[i] - strength[i] * 0.22 > over) { over = strain[i] - strength[i] * 0.22; pick = i; }
-          if (pick >= 0 && s.travel >= TEAR_STEP && breaksThisFrame < 1) {
-            broken[pick] = true; breaksThisFrame++; left--; s.travel -= TEAR_STEP;
-            s.om += (Math.random() - 0.5) * 0.12; // each hole lets go with a small tick
+            front = g < 3 ? 0 : g > N - 4 ? N - 1 : g;
+          } else {
+            let best = Infinity;
+            for (let i = 0; i < N; i++) if (!broken[i] && (broken[i - 1] || broken[i + 1])) { const d = Math.abs(fx(i) - s.g[0]); if (d < best) { best = d; front = i; } }
           }
+          s.front = front;
+          // Which way the torn part lies from the front. Starting at an end hole, the tear runs in from that end.
+          s.side = front < 0 ? 1 : broken[front + 1] ? 1 : broken[front - 1] ? -1 : front === N - 1 ? 1 : front === 0 ? -1 : (s.g[0] >= fx(front) ? 1 : -1);
+          // The pull that counts is the hand moving away from the tear front: how much further the hand is from
+          // the front than the paper's own grip point is. That excess makes the bend, and each step of it adds
+          // tension, more the tighter the bend already is. When a hole goes, the front moves on, the paper's
+          // own distance grows and part of the tension is released; a still hand adds nothing and it relaxes.
+          const hand = s.hand || s.p;
+          const hl = rot(-s.th, hand[0] - s.C[0], hand[1] - s.C[1]); hl[0] += W / 2; hl[1] += H / 2;
+          const F = front >= 0 ? [fx(front), 0] : [s.g[0], 0];
+          const E = Math.max(0, Math.hypot(hl[0] - F[0], hl[1] - F[1]) - Math.hypot(s.g[0] - F[0], s.g[1] - F[1]) - 2);
+          s.B = (2.3 - paperTune().stiff * 1.85) * (1 - Math.exp(-E / 40)) * (s.ok ? 1 : 0.45);
+          // Work put in: how far the hand moved, counted fully when it moves away from the front, most of it when
+          // side-on, not at all toward it.
+          // Measured on the page, not against the paper (which sags toward the hand as holes go).
+          const hp = s.hp || hand; s.hp = [hand[0], hand[1]];
+          const mv = [hand[0] - hp[0], hand[1] - hp[1]], ml = Math.hypot(mv[0], mv[1]);
+          const Fw = at(s, F), away = [hand[0] - Fw[0], hand[1] - Fw[1]], al = Math.hypot(away[0], away[1]) || 1;
+          const cos = ml ? (mv[0] * away[0] + mv[1] * away[1]) / (ml * al) : 0;
+          const work = cos > -0.3 ? ml * Math.max(0.6, cos) : 0;
+          s.T = s.T || 0;
+          if (s.ok && work > 0.01) s.T += work * 0.24 * Math.exp(1.5 * s.B);
+          else if (performance.now() - (s.moved || 0) > 80) s.T *= Math.exp(-dt * 1.6); // relaxes once the hand is still
+          const first = !broken.some(Boolean) ? 2.4 : 1;       // the first hole takes the most building up
+          if (front >= 0 && s.ok && s.T >= strength[front] * 1.5 * first && breaksThisFrame < 1) {
+            broken[front] = true; breaksThisFrame++; left--;
+            s.T *= 0.66;                                       // part of the tension goes with the snap
+            s.Bv = (s.Bv || 0) + 0.9;                          // and the curve follows through
+            const pm = Math.hypot(s.pull[0], s.pull[1]) || 1;  // the sheet lurches a touch toward the hand
+            s.V[0] += (s.pull[0] / pm) * 22; s.V[1] += (s.pull[1] / pm) * 22;
+          }
+          for (let i = 0; i < N; i++) strain[i] = 0;
+          if (front >= 0) strain[front] = 1.2 + (s.T / (strength[front] * 1.5 * (!broken.some(Boolean) ? 2.4 : 1))) * strength[front];
         }
         if (left === 0) detach();
       } else {
@@ -2873,7 +2908,7 @@
         const dt = Math.min(0.05, (now - last) / 1000); last = now;
         breaksThisFrame = 0;
         let strain = null;
-        const n = Math.ceil(dt / (1 / 240));
+        const n = Math.ceil(dt / (1 / 480)); // small steps: the intact line is stiff
         for (let k = 0; k < n; k++) strain = step(dt / n) || strain;
         paint(strain);
         if (st.free && !st.held && gone()) { finishFlight(); return; }
@@ -3125,31 +3160,47 @@
         const now = performance.now(), dt = Math.min(0.05, ((now - (s.tc || now)) / 1000) || 0.016); s.tc = now;
         const diag = Math.hypot(Wm, Hm), maxL = (0.18 + TUNE.reach * 0.72) * diag;
         let len = 0, dir = s.n || [0, 1], engage = 0;
-        if (s.held && s.g) {
+        let thetaT = 0;
+        if (s.held && s.g && !s.free && s.front >= 0) {
+          // Attached: the curve runs from the tear front to the hand, its apex on the line. The fold is angled
+          // so the part still attached stays flat.
+          const F = [fx(s.front) + s.side * (W / N) * 0.5, 0];
+          let nx = s.g[0] - F[0], ny = Math.max(0, s.g[1] - F[1]);
+          let m = Math.hypot(nx, ny) || 1; nx /= m; ny /= m;
+          nx = s.side * Math.max(s.side * nx, 0.68); ny = Math.max(ny, 0.2);
+          m = Math.hypot(nx, ny); nx /= m; ny /= m;
+          dir = [nx, ny];
+          len = Math.max(20, (s.g[0] - F[0]) * nx + (s.g[1] - F[1]) * ny);
+          thetaT = s.B || 0;
+          engage = 1;
+        } else if (s.held && s.g) {
           const pull = s.pull ? Math.hypot(s.pull[0], s.pull[1]) / KP : 0;
-          const torn = s.free ? 1 : broken.filter(Boolean).length / N;
-          engage = Math.min(1, (s.free ? 0.75 : 0.12) + pull / (s.ok || s.free ? 70 : 160) + torn * 0.6);
+          engage = Math.min(1, (s.free ? 0.75 : 0.12) + pull / 160);
           len = maxL * (0.25 + 0.75 * engage);
           const dx = s.g[0] - Wm / 2, dy = s.g[1] - Hm / 2, m = Math.hypot(dx, dy) || 1;
           dir = [dx / m, dy / m];
+          thetaT = Math.max(0.05, (2.3 - TUNE.stiff * 1.85) * Math.max(0.2, engage));
         } else if (s.free) {
           const sp = Math.hypot(s.V[0], s.V[1]);
           engage = Math.min(0.6, sp / 1500);
           len = maxL * (0.3 + engage);
           if (sp > 30) { const v = rot(-s.th, -s.V[0], -s.V[1]); dir = [v[0] / sp, v[1] / sp]; } // the trailing edge lifts
+          thetaT = Math.max(0.05, (2.3 - TUNE.stiff * 1.85) * Math.max(0.2, engage));
         }
-        // Stiffness sets how far the bending part can turn in all: silk up to ~130 degrees, card ~25. The
-        // radius follows, so whatever the settings it is one arc, never a scroll.
-        const theta = Math.max(0.05, (2.3 - TUNE.stiff * 1.85) * Math.max(0.2, engage));
-        s.theta = (s.theta || theta) + (theta - (s.theta || theta)) * 0.2;
+        // The curve is a damped spring: it overshoots, settles, and takes the follow-through of each snap.
+        const kb = 140, zb = 1 - TUNE.spring * 0.85, cb = 2 * Math.sqrt(kb) * zb;
+        s.theta = s.theta || 0; s.Bv = s.Bv || 0;
+        s.Bv += (kb * (thetaT - s.theta) - cb * s.Bv) * dt;
+        s.theta = Math.max(0.0001, s.theta + s.Bv * dt);
         // Spring toward the wanted bend; low damping when the paper is springy.
-        const k = 120, zeta = 1 - TUNE.spring * 0.88, c = 2 * Math.sqrt(k) * zeta;
+        const snug = s.front >= 0 && !s.free && s.held; // attached: the curve's length is geometry, kept snug
+        const k = snug ? 900 : 120, zeta = snug ? 1 : 1 - TUNE.spring * 0.88, c = 2 * Math.sqrt(k) * zeta;
         s.L = s.L || 0; s.Lv = s.Lv || 0;
         const pv = s.pv || [s.V[0], s.V[1]], jerk = Math.hypot(s.V[0] - pv[0], s.V[1] - pv[1]); s.pv = [s.V[0], s.V[1]];
         s.Lv += jerk * 0.35 * TUNE.spring; // a flick of the hand flexes it
         s.Lv += (k * (len - s.L) - c * s.Lv) * dt;
         s.L = Math.max(0, Math.min(diag, s.L + s.Lv * dt));
-        PHIMAX = s.theta; RAD = Math.max(18, s.L / s.theta);
+        PHIMAX = Math.max(0.0001, s.theta); RAD = Math.max(18, s.L / PHIMAX);
         const n0 = s.n || dir, nx = n0[0] + (dir[0] - n0[0]) * 0.2, ny = n0[1] + (dir[1] - n0[1]) * 0.2, m = Math.hypot(nx, ny) || 1;
         s.n = [nx / m, ny / m];
         // Where the rolled grip point lands, so the curled corner, not the flat one, stays under the hand.
@@ -3199,7 +3250,7 @@
         gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
       }
       window.addEventListener('resize', () => { if (on) size(); });
-      return { show, hide, draw, prepaint, canGL, get on() { return on; } };
+      return { show, hide, draw, prepaint, canGL, tune: TUNE, get on() { return on; } };
     })();
 
     // ── Pointer ──
@@ -3219,9 +3270,8 @@
       if (!st || !st.held) return;
       const rest = restCorner();
       const o = st.off ? rot(st.th, st.off[0], st.off[1]) : [0, 0]; // aim the rolled corner, not the flat one
-      if (st.last) st.travel = Math.min(TEAR_STEP * 3, (st.travel || 0) + Math.hypot(e.clientX - st.last[0], e.clientY - st.last[1]));
-      st.last = [e.clientX, e.clientY];
-      st.p = [e.clientX - rest[0] + o[0], e.clientY - rest[1] + o[1]];
+      st.hand = [e.clientX - rest[0], e.clientY - rest[1]]; st.moved = performance.now();
+      st.p = [st.hand[0] + o[0], st.hand[1] + o[1]];
       run();
     });
     const letGo = (e) => {
