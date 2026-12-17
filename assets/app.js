@@ -203,6 +203,7 @@
     syncStale();
     renderBoard();
     hoop.sync();
+    closingPrint.sync();
   }
 
   // During market hours, a quote feed older than this is called stale rather than delayed.
@@ -307,6 +308,7 @@
       });
     });
     if (syms.includes('SYK') && redrawCharts) redrawCharts();
+    if (syms.some(closingPrint.covers)) closingPrint.sync();
     syncStale();
     renderBoard(went);
     hoop.sync();
@@ -526,6 +528,7 @@
         clearTimeout(wsTimer);
         if (ws) { const s = ws; ws = null; s.onclose = null; s.close(); }
       }
+      closingPrint.sync();
     } else if (show) { renderNews(); pollNews(); } else clearTimeout(newsTimer);
     syncMini();
   }
@@ -2550,7 +2553,9 @@
       else if (mins >= 240 && mins < 570) { st = 'pre'; label = 'Pre-market'; }
       else if (mins >= 960 && mins < 1200) { st = 'after'; label = 'After hours'; }
     }
+    const was = $('#session').dataset.state;
     $('#session').dataset.state = st;
+    if (was !== st) closingPrint.sync();
     $('#sessionLabel').textContent = label;
     $('#sessionClock').textContent = String(h).padStart(2, '0') + ':' + o.minute + ':' + o.second + ' ET';
   }
@@ -2667,6 +2672,99 @@
     btn.disabled = false;
     btn.textContent = 'Send message';
   });
+
+  // ───────────────────────── Closing print ─────────────────────────
+  // A dated wrap of the day for the seven names in `coverage`, above the disclosure. It counts only
+  // regular-session changes (q.pct, never pre-market or after-hours), only from quotes that share one
+  // New York date, and says "As of" the oldest quote it used. The clock alone never makes a price a
+  // close: "Closing print" needs every quote used to be stamped at or after 4 pm ET. After the bell it
+  // adds Bitcoin, sampled when the print refreshes (quote changes, scrolling into view), not per tick.
+  const closingPrint = (() => {
+    const box = $('#closingPrint');
+    const foot = $('.foot');
+    const COVER = Object.keys(coverage);
+    const INDEX = 'S&P 500';
+    let dayFmt = null, minFmt = null, headFmt = null, timeFmt = null;
+    try {
+      dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+      minFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+      headFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' });
+      timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+    } catch (e) {}
+    let seen = !('IntersectionObserver' in window);
+    let pending = true, shownKey = '', drawnKey = '';
+    const valid = (q) => !!q && Number(q.price) > 0 && Number.isFinite(Number(q.pct)) && !isNaN(Date.parse(q.time));
+    const nyDay = (iso) => dayFmt.format(new Date(iso));
+    const nyMins = (iso) => { const [h, m] = minFmt.format(new Date(iso)).split(':').map(Number); return (h % 24) * 60 + m; };
+    const signed = (v) => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(2) + '%';
+    const dir = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : 'flat');
+
+    function read() {
+      if (!dayFmt) return null;
+      const priced = COVER.map((s) => quoteFor(s)).filter(valid);
+      if (!priced.length) return null;
+      const day = priced.map((q) => nyDay(q.time)).sort().pop();
+      const used = priced.filter((q) => nyDay(q.time) === day);
+      const spx = quoteFor(INDEX);
+      const idx = valid(spx) && nyDay(spx.time) === day ? spx : null;
+      const all = idx ? used.concat(idx) : used;
+      const oldest = all.map((q) => q.time).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+      const sess = $('#session').dataset.state;
+      const today = nyDay(new Date().toISOString()) === day;
+      const open = sess === 'open';
+      const settled = all.every((q) => nyMins(q.time) >= 960);
+      const name = open && today ? 'Intraday print' : settled ? 'Closing print' : 'Last print';
+      const up = used.filter((q) => Number(q.pct) > 0).length;
+      const missing = COVER.filter((s) => !used.some((q) => q.symbol === s));
+      const btc = quoteFor('Bitcoin');
+      const btcLive = !open && on.quotes && btc && btc.live && Number.isFinite(Number(btc.pct)) && Date.now() - Date.parse(btc.time) < 2 * 60 * 1000;
+      return {
+        name, date: headFmt.format(new Date(Date.parse(oldest))), sess: open ? 'Market open' : 'Session closed',
+        cells: COVER.map((s) => { const q = used.find((x) => x.symbol === s); return { s, v: q ? Number(q.pct) : null }; }),
+        words: [
+          up + ' of ' + used.length + (missing.length ? ' priced' : ' covered') + ' names up',
+          missing.length ? missing.join(', ') + ' not priced for this date' : '',
+          idx ? 'S&P 500 ' + signed(Number(idx.pct)) : ''
+        ].filter(Boolean),
+        asof: 'As of ' + timeFmt.format(new Date(Date.parse(oldest))) + ' ET' + (relayFresh() ? '' : ' \u00b7 delayed'),
+        btc: btcLive ? Number(btc.pct) : null
+      };
+    }
+
+    function draw(r) {
+      $('#printName').textContent = r.name;
+      $('#printDate').textContent = r.date;
+      $('#printSession').textContent = r.sess;
+      $('#printSession').dataset.state = r.sess === 'Market open' ? 'open' : 'closed';
+      $('#printTally').innerHTML = r.cells.map((c, i) => `<button type="button" class="pt ${c.v == null ? 'none' : dir(c.v)}" style="--i:${i}" data-sheet="${esc(c.s)}" aria-label="${esc(c.s + (c.v == null ? ', not priced for this date' : ', ' + (c.v > 0 ? 'up ' : c.v < 0 ? 'down ' : 'unchanged ') + Math.abs(c.v).toFixed(2) + ' percent') + '. Open its quote sheet.')}"><span class="pt-sym">${esc(c.s)}</span><span class="pt-chg" aria-hidden="true">${c.v == null ? '\u2014' : esc(signed(c.v))}</span></button>`).join('');
+      $('#printWords').innerHTML = r.words.map((w) => `<span>${esc(w)}</span>`).join('');
+      $('#printFoot').innerHTML = `<span>${esc(r.asof)}</span>` + (r.btc == null ? '' :
+        `<span class="print-btc"><span class="live-dot" aria-hidden="true"></span>Bitcoin still trading, <b class="${dir(r.btc)}">${esc(signed(r.btc))}</b> over 24 hours</span>`);
+    }
+
+    function sync() {
+      if (!seen) { pending = true; return; }
+      pending = false;
+      const r = read();
+      box.hidden = !r;
+      if (!r) return;
+      const key = JSON.stringify(r);
+      if (key === drawnKey) return;
+      drawnKey = key;
+      draw(r);
+      // The paper feeds out again only when the stocks moved since it was last shown, not for Bitcoin.
+      const feedKey = JSON.stringify(Object.assign({}, r, { btc: null }));
+      if (feedKey !== shownKey && !still.matches) {
+        box.classList.remove('is-feeding');
+        void box.offsetWidth;
+        box.classList.add('is-feeding');
+      }
+      shownKey = feedKey;
+    }
+    box.addEventListener('animationend', (e) => { if (e.target.classList.contains('print-foot')) box.classList.remove('is-feeding'); });
+    if (!seen) new IntersectionObserver((en) => { seen = en[0].isIntersecting; if (seen) sync(); }).observe(foot);
+    return { sync, covers: (sym) => sym === INDEX || COVER.includes(sym) };
+  })();
 
   // ───────────────────────── Init ─────────────────────────
   const fromHash = decodeURIComponent(location.hash.slice(1));
