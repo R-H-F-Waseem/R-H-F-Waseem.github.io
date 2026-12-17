@@ -4,6 +4,11 @@ main = "quote-relay.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# The day charts every copy of the relay shares. With no id here, the deploy creates the store the first time
+# and finds it again after that.
+[[kv_namespaces]]
+binding = "DAY_LINES"
+
 # Asks GitHub to rebuild the feed; quote-relay.js decides which of these runs go ahead.
 [triggers]
 crons = ["*/15 * * * *"]

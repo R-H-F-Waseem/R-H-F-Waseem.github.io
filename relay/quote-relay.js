@@ -7,10 +7,13 @@
 //              feed.json's news. Kept for 5 minutes.
 // GET /chart?s=SYK&r=1d
 //              Price history for one symbol from that list (by ticker or label) over 1d, 5d,
-//              1mo, 6mo or 1y, with the day's and the year's range. Kept for 1 minute (1d) to
-//              1 hour (6mo, 1y). Symbols not on the list are refused without asking Yahoo.
+//              1mo, 6mo or 1y, with the day's and the year's range. Kept for 2 minutes (1d, see
+//              "Day charts" below) to 1 hour (6mo, 1y). Symbols not on the list are refused
+//              without asking Yahoo.
 // GET /spark   The day so far for every symbol on that list, thinned to about 30 points each, for the
-//              small lines on the site's thesis board. One request draws them all. Kept for 1 minute.
+//              small lines on the site's thesis board. One request draws them all. Cut from the day
+//              charts. "store" says whether the shared copy is in use, and "refused" describes the
+//              last time Yahoo turned a day chart down.
 // GET /headlines?s=SYK
 //              Yahoo Finance headlines for one symbol from that list, newest first. An entry's
 //              "news" field can name other symbols to ask for as well (an index's ETF, say), since
@@ -137,7 +140,7 @@ async function buildQuotes(last) {
 // ───────────── Charts ─────────────
 // Each range has a bar size that gives 60 to 250 points, and its own cache life.
 const RANGES = {
-  '1d': { interval: '5m', ttl: 60 * 1000, maxAge: 30 },
+  '1d': { interval: '5m', maxAge: 30 },     // kept with the day charts below
   '5d': { interval: '15m', ttl: 5 * 60 * 1000, maxAge: 120 },
   '1mo': { interval: '60m', ttl: 15 * 60 * 1000, maxAge: 300 },
   '6mo': { interval: '1d', ttl: 60 * 60 * 1000, maxAge: 600 },
@@ -152,22 +155,29 @@ async function chartEntry(s) {
     [e.symbol, e.label, shownSymbol(e)].some((v) => v && String(v).toLowerCase() === want)) || null;
 }
 
-async function buildChart(entry, range) {
+// "extended" asks for the same chart with pre-market and after-hours trades and cuts them off again. Yahoo
+// sometimes refuses the plain one-day request while answering this one.
+async function buildChart(entry, range, extended) {
   const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(entry.symbol) +
-    '?range=' + range + '&interval=' + RANGES[range].interval;
+    '?range=' + range + '&interval=' + RANGES[range].interval + (extended ? '&includePrePost=true' : '');
   const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const res = (await r.json()).chart.result[0];
   const m = res.meta || {};
   const ts = res.timestamp || [];
   const close = (((res.indicators || {}).quote || [])[0] || {}).close || [];
-  const points = [];
+  let points = [];
   for (let i = 0; i < Math.min(ts.length, close.length); i++) {
     if (Number(close[i]) > 0 && Number(ts[i]) > 0) points.push([Number(ts[i]), r4(Number(close[i]))]);
   }
-  if (!points.length) throw new Error('no points');
   const pos = (v) => (Number(v) > 0 ? r4(Number(v)) : null);
   const reg = m.currentTradingPeriod && m.currentTradingPeriod.regular;
+  if (extended && reg) {
+    points = points.filter((p) => p[0] >= reg.start && p[0] < reg.end);
+    // The plain chart ends on the closing price; here the bar at the close is already after-hours trading.
+    if (points.length && Number(m.regularMarketTime) >= reg.end && pos(m.regularMarketPrice)) points.push([Number(reg.end), pos(m.regularMarketPrice)]);
+  }
+  if (!points.length) throw new Error('no points');
   const day = reg && Number(reg.end) > Number(reg.start) ? { start: Number(reg.start), end: Number(reg.end) } : null;
   return {
     symbol: shownSymbol(entry),
@@ -207,25 +217,93 @@ async function chart(entry, range) {
   return c.snap;
 }
 
-// The day's line for every symbol at once. Each comes from the one-day chart above (and its cache), cut down
-// to every few points plus the last, since a line a hundred pixels wide cannot show more.
-const SPARK_TTL_MS = 60 * 1000;
-const SPARK_POINTS = 32;
-async function buildSpark(last) {
+// ───────────── Day charts ─────────────
+// Cloudflare runs several copies of this Worker, each with its own memory, and starts fresh ones as it likes.
+// So the one-day charts of every symbol are also kept in a store that all copies share (Workers KV, bound as
+// DAY_LINES in wrangler.toml). A copy uses its own memory first, then the store, and only asks Yahoo when both
+// are old. If Yahoo refuses, the last good charts stand in. Only this Worker writes to the store. The timer
+// refreshes it too, so a copy is there for the first visitor after a quiet spell.
+// The free plan allows 1,000 writes a day; every 2 minutes around market hours and 5 minutes otherwise is
+// about 470 at most, with room for two copies refreshing at once. Without the store, memory still works.
+const DAY_KEY = 'day-charts';
+const DAY_MAX_AGE_MS = 6 * 60 * 60 * 1000; // older than this, a chart no longer stands in
+const DAY_RETRY_MS = 20 * 1000;            // after a refusal, how long a copy waits before asking Yahoo again
+let day = null;                            // { at, charts: { symbol: chart }, refused }
+let dayRefused = null;
+let dayRetryAt = 0;
+let dayPending = null;
+function dayFresh() {
+  const now = new Date(), busy = now.getUTCDay() % 6 !== 0 && now.getUTCHours() >= 13 && now.getUTCHours() < 22;
+  return !!day && now - day.at < (busy ? 2 : 5) * 60 * 1000;
+}
+async function refreshDay(env, ctx) {
+  const store = env && env.DAY_LINES;
+  if (store) {
+    try {
+      const saved = await store.get(DAY_KEY, { type: 'json', cacheTtl: 30 });
+      if (saved && saved.charts && (!day || saved.at > day.at)) day = saved;
+    } catch (e) { console.error('Day charts: the store did not answer: ' + e.message); }
+    if (dayFresh()) return;
+  }
+  if (Date.now() < dayRetryAt) return;
   const entries = (await sources()).quotes || [];
-  const results = await Promise.allSettled(entries.map((e) => chart(e, '1d')));
+  const why = {};
+  let refused = 0, rescued = 0, ok = 0;
+  const results = await Promise.allSettled(entries.map(async (e) => {
+    try { return await buildChart(e, '1d'); } catch (err) {
+      refused++; why[err.message] = (why[err.message] || 0) + 1;
+      const c = await buildChart(e, '1d', true);
+      rescued++;
+      return c;
+    }
+  }));
+  if (refused) {
+    dayRefused = { at: iso(Date.now()), why, rescued };
+    console.error('Day charts: Yahoo refused ' + refused + ' of ' + entries.length + ': ' + JSON.stringify(dayRefused));
+  }
+  const charts = {};
+  results.forEach((res, i) => {
+    const key = shownSymbol(entries[i]), old = day && day.charts[key];
+    if (res.status === 'fulfilled') { charts[key] = res.value; ok++; }
+    else if (old && Date.now() - Date.parse(old.generated) < DAY_MAX_AGE_MS) charts[key] = old;
+  });
+  if (!ok) { dayRetryAt = Date.now() + DAY_RETRY_MS; return; }
+  day = { at: Date.now(), charts, refused: dayRefused || (day && day.refused) || null };
+  if (store) {
+    const put = store.put(DAY_KEY, JSON.stringify(day)).catch((e) => console.error('Day charts: not saved: ' + e.message));
+    if (ctx) ctx.waitUntil(put); else await put;
+  }
+}
+async function dayCharts(env, ctx) {
+  if (!dayFresh()) {
+    dayPending = dayPending || refreshDay(env, ctx).finally(() => { dayPending = null; });
+    // Finish the refresh even if the visitor who started it leaves, since others may be waiting for it.
+    if (ctx) ctx.waitUntil(dayPending.catch(() => {}));
+    try { await dayPending; } catch (e) { if (!day) throw e; }
+  }
+  if (!day || Date.now() - day.at > DAY_MAX_AGE_MS) throw new Error('no day charts' + (dayRefused ? ', Yahoo: ' + Object.keys(dayRefused.why).join(', ') : ''));
+  return day;
+}
+
+// The day's line for every symbol at once: the day charts, cut down to every few points plus the last, since
+// a line a hundred pixels wide cannot show more.
+const SPARK_TTL_MS = 15 * 1000;
+const SPARK_POINTS = 32;
+async function buildSpark(last, env, ctx) {
+  const entries = (await sources()).quotes || [];
+  const now = await dayCharts(env, ctx);
   const items = {};
   let ok = 0;
-  results.forEach((res, i) => {
-    const key = shownSymbol(entries[i]);
-    if (res.status !== 'fulfilled' || !res.value) { if (last && last.items[key]) items[key] = last.items[key]; return; }
-    const c = res.value, step = Math.max(1, Math.ceil(c.points.length / SPARK_POINTS));
+  entries.forEach((entry) => {
+    const key = shownSymbol(entry), c = now.charts[key];
+    if (!c) return;
+    const step = Math.max(1, Math.ceil(c.points.length / SPARK_POINTS));
     const points = c.points.filter((p, j) => j % step === 0 || j === c.points.length - 1);
     items[key] = { base: c.prevClose || c.base, session: c.session, points };
     ok++;
   });
   if (!ok) throw new Error('no charts');
-  return { generated: iso(Date.now()), source: 'Yahoo Finance', ok, total: entries.length, items };
+  return { generated: iso(now.at), source: 'Yahoo Finance', ok, total: entries.length, store: env && env.DAY_LINES ? 'shared' : 'memory', refused: dayRefused || now.refused || null, items };
 }
 
 // ───────────── News ─────────────
@@ -422,9 +500,10 @@ const routes = {
 export default {
   async scheduled(event, env, ctx) {
     if (feedDue(event.scheduledTime)) ctx.waitUntil(runFeed(env));
+    ctx.waitUntil(dayCharts(env, ctx).catch((e) => console.error('Day charts: ' + e.message)));
   },
 
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     const allow = origin === SITE || /^http:\/\/localhost(:\d+)?$/.test(origin) ? origin : SITE;
     const headers = {
@@ -446,9 +525,11 @@ export default {
       try { entry = await chartEntry(url.searchParams.get('s')); } catch (e) { return json({ error: 'Unavailable right now.' }, 502); }
       if (!entry) return json({ error: 'Unknown symbol. Charts cover the symbols on the quote ribbon.' }, 400);
       try {
-        return json(await chart(entry, range), 200, { 'Cache-Control': 'public, max-age=' + RANGES[range].maxAge });
+        const c = range === '1d' ? (await dayCharts(env, ctx)).charts[shownSymbol(entry)] : await chart(entry, range);
+        if (!c) throw new Error('no chart');
+        return json(c, 200, { 'Cache-Control': 'public, max-age=' + RANGES[range].maxAge });
       } catch (e) {
-        return json({ error: 'Unavailable right now.' }, 502);
+        return json({ error: 'Unavailable right now.', reason: e.message }, 502);
       }
     }
     if (request.method === 'GET' && url.pathname === '/headlines') {
@@ -466,13 +547,13 @@ export default {
     }
 
     if (!route.snap || Date.now() - route.at > route.ttl) {
-      route.pending = route.pending || route.build(route.snap)
+      route.pending = route.pending || route.build(route.snap, env, ctx)
         .then((s) => { route.snap = s; route.at = Date.now(); })
         .finally(() => { route.pending = null; });
       try {
         await route.pending;
       } catch (e) {
-        if (!route.snap) return new Response(JSON.stringify({ error: 'Unavailable right now.' }), { status: 502, headers });
+        if (!route.snap) return new Response(JSON.stringify({ error: 'Unavailable right now.', reason: e.message }), { status: 502, headers });
       }
     }
     return new Response(JSON.stringify(route.snap), { headers: { ...headers, 'Cache-Control': 'public, max-age=' + route.maxAge } });
