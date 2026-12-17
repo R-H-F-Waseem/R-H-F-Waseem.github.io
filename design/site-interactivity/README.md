@@ -56,6 +56,8 @@ the current state in under 20 lines. Handoffs hold the detail; keep each under 5
 - **Updated:** 17 December 2026, cloud session. Latest handoff: `10`.
 - **Live, pull request 30 (merged 17 December):** the newswire shrinks to one line on scroll, like the quote tape. See `10`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
+- **Pull request 12 is closed, not merged** (17 December, at the owner's word): the hoop is live, so the
+  design pull request has done its job. This branch stays; keep pushing notes here. Do not delete it.
 - **Direction from the owner:** fun first. Physical, holographic things with the hoop's feel, neat
   to play with. Analysis tools are welcome when they are fun to handle. The site should not be
   overly serious. Keep this creativity going across the site, with little easter eggs. This outranks
