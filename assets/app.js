@@ -2856,18 +2856,18 @@
           const F = front >= 0 ? [fx(front), 0] : [s.g[0], 0];
           const E = Math.max(0, Math.hypot(hl[0] - F[0], hl[1] - F[1]) - Math.hypot(s.g[0] - F[0], s.g[1] - F[1]) - 2);
           s.B = (2.3 - paperTune().stiff * 1.85) * (1 - Math.exp(-E / 40)) * (s.ok ? 1 : 0.45);
-          // Work put in: how far the hand moved, counted fully when it moves away from the front, most of it when
-          // side-on, not at all toward it.
-          // Measured on the page, not against the paper (which sags toward the hand as holes go).
+          // Work put in: pulling the slip away from the stub. Movement away from the line counts fully, along it
+          // a little over half, back toward it not at all. Measured on the page, not against the paper (which
+          // sags toward the hand as holes go).
           const hp = s.hp || hand; s.hp = [hand[0], hand[1]];
-          const mv = [hand[0] - hp[0], hand[1] - hp[1]], ml = Math.hypot(mv[0], mv[1]);
-          const Fw = at(s, F), away = [hand[0] - Fw[0], hand[1] - Fw[1]], al = Math.hypot(away[0], away[1]) || 1;
-          const cos = ml ? (mv[0] * away[0] + mv[1] * away[1]) / (ml * al) : 0;
-          const work = cos > -0.3 ? ml * Math.max(0.6, cos) : 0;
+          const mx = hand[0] - hp[0], my = hand[1] - hp[1];
+          const intact = broken.reduce((n2, b2) => n2 + (b2 ? 0 : 1), 0);
+          // Near the end the whole flap hangs on the last holes: any pull counts.
+          const work = intact <= 4 ? Math.hypot(mx, my) : Math.max(0, my + 0.6 * Math.abs(mx));
           s.T = s.T || 0;
           if (s.ok && work > 0.01) s.T += work * 0.24 * Math.exp(1.5 * s.B);
           else if (performance.now() - (s.moved || 0) > 80) s.T *= Math.exp(-dt * 1.6); // relaxes once the hand is still
-          const first = !broken.some(Boolean) ? 2.4 : 1;       // the first hole takes the most building up
+          const first = !broken.some(Boolean) ? 2.4 : 0.35 + 0.65 * (intact / N); // the first hole takes the most building up; the last go easily
           if (front >= 0 && s.ok && s.T >= strength[front] * 1.5 * first && breaksThisFrame < 1) {
             broken[front] = true; breaksThisFrame++; left--;
             s.T *= 0.66;                                       // part of the tension goes with the snap
@@ -2876,7 +2876,7 @@
             s.V[0] += (s.pull[0] / pm) * 22; s.V[1] += (s.pull[1] / pm) * 22;
           }
           for (let i = 0; i < N; i++) strain[i] = 0;
-          if (front >= 0) strain[front] = 1.2 + (s.T / (strength[front] * 1.5 * (!broken.some(Boolean) ? 2.4 : 1))) * strength[front];
+          if (front >= 0) strain[front] = 1.2 + (s.T / (strength[front] * 1.5 * first)) * strength[front];
         }
         if (left === 0) detach();
       } else {
