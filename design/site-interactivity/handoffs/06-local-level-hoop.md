@@ -16,6 +16,9 @@ Draft pull request 26, branch `claude/hoop-level`, cut from `main` at `a285c04`.
 
 The wide layout (card 900px or wider) keeps its 35 degree slant.
 
+Also in 26: the phone top bar took three rows in a two-row bar, so the tab underline crossed the
+Newswire label. It now fits; check it again if anything is added to that bar.
+
 ## Where it lives
 
 `shape()` in the hoop section of `assets/app.js`: `D` is the depth, `k` the lean (negative means seen
