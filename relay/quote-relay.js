@@ -155,6 +155,17 @@ async function chartEntry(s) {
     [e.symbol, e.label, shownSymbol(e)].some((v) => v && String(v).toLowerCase() === want)) || null;
 }
 
+// The trading session a day's points belong to. Yahoo's "current" period moves on to the next session at midnight
+// New York time while the points are still the last session's, so the periods sent with the points come first.
+// Null when neither fits: the chart then simply runs from its first point to its last.
+function sessionOf(m, points) {
+  if (!points.length) return null;
+  const tp = m.tradingPeriods, last = points[points.length - 1][0];
+  const given = [].concat((tp && (tp.regular || tp)) || []).flat(), now = m.currentTradingPeriod && m.currentTradingPeriod.regular;
+  const s = given.concat(now || []).filter((p) => p && Number(p.end) > Number(p.start) && Number(p.start) <= last).sort((a, b) => b.start - a.start)[0];
+  return s ? { start: Number(s.start), end: Number(s.end) } : null;
+}
+
 // "extended" asks for the same chart with pre-market and after-hours trades and cuts them off again. Yahoo
 // sometimes refuses the plain one-day request while answering this one.
 async function buildChart(entry, range, extended) {
@@ -171,14 +182,13 @@ async function buildChart(entry, range, extended) {
     if (Number(close[i]) > 0 && Number(ts[i]) > 0) points.push([Number(ts[i]), r4(Number(close[i]))]);
   }
   const pos = (v) => (Number(v) > 0 ? r4(Number(v)) : null);
-  const reg = m.currentTradingPeriod && m.currentTradingPeriod.regular;
-  if (extended && reg) {
-    points = points.filter((p) => p[0] >= reg.start && p[0] < reg.end);
+  const reg = sessionOf(m, points);
+  if (extended) {
+    points = reg ? points.filter((p) => p[0] >= reg.start && p[0] < reg.end) : [];   // only pre-market trades so far: no day line yet
     // The plain chart ends on the closing price; here the bar at the close is already after-hours trading.
-    if (points.length && Number(m.regularMarketTime) >= reg.end && pos(m.regularMarketPrice)) points.push([Number(reg.end), pos(m.regularMarketPrice)]);
+    if (points.length && Number(m.regularMarketTime) >= reg.end && pos(m.regularMarketPrice)) points.push([reg.end, pos(m.regularMarketPrice)]);
   }
   if (!points.length) throw new Error('no points');
-  const day = reg && Number(reg.end) > Number(reg.start) ? { start: Number(reg.start), end: Number(reg.end) } : null;
   return {
     symbol: shownSymbol(entry),
     label: entry.label || entry.symbol,
@@ -197,7 +207,7 @@ async function buildChart(entry, range, extended) {
     yearHigh: pos(m.fiftyTwoWeekHigh),
     yearLow: pos(m.fiftyTwoWeekLow),
     volume: Number(m.regularMarketVolume) > 0 ? Math.round(Number(m.regularMarketVolume)) : null,
-    session: range === '1d' ? day : null,
+    session: range === '1d' ? reg : null,
     points
   };
 }
@@ -251,9 +261,10 @@ async function refreshDay(env, ctx) {
   let refused = 0, rescued = 0, ok = 0;
   const results = await Promise.allSettled(entries.map(async (e) => {
     try { return await buildChart(e, '1d'); } catch (err) {
-      refused++; why[err.message] = (why[err.message] || 0) + 1;
+      const empty = err.message === 'no points';   // a new day with no trades yet, which is not a refusal
+      if (!empty) { refused++; why[err.message] = (why[err.message] || 0) + 1; }
       const c = await buildChart(e, '1d', true);
-      rescued++;
+      if (!empty) rescued++;
       return c;
     }
   }));
