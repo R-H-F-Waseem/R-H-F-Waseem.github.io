@@ -706,8 +706,10 @@ h1 {
 .foot-note { color: var(--faint); max-width: 80ch; }
 
 /* ── Closing print: the day's wrap for the seven covered names, a plain printed slip ── */
+.print-row { flex: 1 0 100%; }
+.print-row:has(> .print[hidden]) { display: none; }
 .print {
-  flex: 1 0 100%; display: grid; gap: 8px; margin: 4px 0 10px; padding: 14px 14px 12px;
+  width: fit-content; max-width: 100%; display: grid; gap: 8px; margin: 4px 0 10px; padding: 14px 14px 12px;
   background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--line-strong); color: var(--muted);
 }
 .print[hidden] { display: none; }
@@ -718,7 +720,7 @@ h1 {
 #printSession::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--faint); vertical-align: 1px; }
 #printSession[data-state="open"]::before { background: var(--up); }
 .print-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.print-tally { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; width: min(100%, 440px); }
+.print-tally { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; width: 440px; max-width: 100%; }
 .pt {
   display: grid; gap: 1px; padding: 4px 0 3px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel-2);
   font-family: var(--f-mono); font-size: 10.5px; line-height: 1.25; text-align: center; cursor: pointer;
@@ -745,6 +747,11 @@ h1 {
 .print.is-feeding > .print-foot { animation-delay: .26s; }
 .print.is-feeding .pt { animation: print-dot .24s ease-out both; animation-delay: calc(.14s + var(--i) * .05s); }
 @keyframes print-feed { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@media (max-width: 480px) {
+  .print { width: auto; }
+  .print-tally { width: 100%; }
+  .pt { font-size: 10px; letter-spacing: -0.02em; }
+}
 @media (max-width: 760px) {
   .print-words, .print-foot { flex-direction: column; align-items: flex-start; gap: 3px; }
   .print-words span::after, .print-foot > span::after { content: none !important; }

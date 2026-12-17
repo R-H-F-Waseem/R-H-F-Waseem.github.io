@@ -2716,7 +2716,6 @@
       const name = open && today ? 'Intraday print' : settled ? 'Closing print' : 'Last print';
       const up = used.filter((q) => Number(q.pct) > 0).length;
       const missing = COVER.filter((s) => !used.some((q) => q.symbol === s));
-      const syk = used.find((q) => q.symbol === 'SYK');
       const btc = quoteFor('Bitcoin');
       const btcLive = !open && on.quotes && btc && btc.live && Number.isFinite(Number(btc.pct)) && Date.now() - Date.parse(btc.time) < 2 * 60 * 1000;
       return {
@@ -2725,7 +2724,6 @@
         words: [
           up + ' of ' + used.length + (missing.length ? ' priced' : ' covered') + ' names up',
           missing.length ? missing.join(', ') + ' not priced for this date' : '',
-          syk ? 'SYK ' + signed(Number(syk.pct)) : '',
           idx ? 'S&P 500 ' + signed(Number(idx.pct)) : ''
         ].filter(Boolean),
         asof: 'As of ' + timeFmt.format(new Date(Date.parse(oldest))) + ' ET' + (relayFresh() ? '' : ' \u00b7 delayed'),
