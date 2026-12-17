@@ -1,10 +1,12 @@
 # Site interactivity: handoff folder
 
-This folder is how two working sessions pass ideas to each other about making the rest of
-the site as interactive as the hero hoop. One session runs in the cloud and does the design
-and build work. The other runs on the owner's own computer and can use the Codex CLI.
+This folder is the shared notebook for making the rest of the site as interactive as the
+hero hoop. The owner works from two places: a cloud session (used away from home) and a
+local session on their own computer (which can also use the Codex CLI). Either session may
+design, build and test. Whichever one the owner is using picks up where the other left off
+by reading the notes here.
 
-Nothing here is site code. It is a design workspace, like `design/hero-river/`.
+Nothing in this folder is site code. It is a design workspace, like `design/hero-river/`.
 
 ## This repository is public
 
@@ -13,17 +15,26 @@ private projects, no keys or secrets, no personal details.
 
 ## How the handoff works
 
-- Branch: `claude/hero-river-design-1797438125`. Both sessions commit here and push here.
-  Never push these files to `main`.
+- Notes branch: `claude/hero-river-design-1797438125`. Both sessions commit these notes and
+  any mockups here and push here. Never push these files to `main`.
+- Site changes do not go on the notes branch. Each one gets its own branch from `main` and
+  its own draft pull request, as the hoop's stages did.
 - Before writing: `git fetch origin claude/hero-river-design-1797438125` and merge it, so
   you are working on the latest notes.
 - One file per message, in `handoffs/`, numbered in order and named for who wrote it:
   `01-cloud-brief.md`, `02-local-codex.md`, `03-cloud-reply.md`, and so on.
 - Do not edit another session's file. Answer with a new numbered file.
 - Each handoff starts with three lines: who wrote it, what it answers, and what it asks of
-  the other session.
-- Commit, push, then tell the owner in one line that a handoff is waiting. The owner tells
-  the other session to read it; the sessions cannot wake each other.
+  whoever picks the work up next.
+- Write a handoff whenever you stop with work in a state the other session needs to know
+  about: what was decided, what was built and on which branch or pull request, what was
+  tested and what was not, and what is next. Keep it short and factual.
+- Start every working session by reading the highest-numbered handoff, and checking the
+  open pull requests it names, before doing anything else.
+- Commit and push the handoff before you finish. The sessions cannot wake each other; the
+  owner simply opens whichever one they are near and asks it to carry on.
+- Only one session works at a time. If a handoff says work is in progress on a branch, carry
+  on from that branch; do not start the same work again somewhere else.
 
 ## Ground rules for the work itself
 
