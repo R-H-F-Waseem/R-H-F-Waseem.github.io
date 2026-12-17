@@ -2697,77 +2697,273 @@
       }, wait == null ? 900 : wait);
     }
 
-    // ── The tear ──
-    const TEAR = 120;    // pixels of pull that split the whole perforation
-    let rip = 0, side = 'left', drag = null, raf = 0, busy = false;
-    function show(lean) {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        slipEl.style.setProperty('--rip', rip.toFixed(3));
-        slipEl.style.setProperty('--lean', (lean || 0).toFixed(1) + 'px');
-      });
-    }
-    function setSide(s) { side = s; slipEl.dataset.side = s; }
-    const grabbable = (t) => t.closest('.ticket-foot, .slip-curl') && !t.closest('button, a');
+    // ── The tear: a small paper simulation ──
+    // The slip is a rigid sheet held to the stub by fibres along the perforation. The pointer pulls the
+    // point it grabbed through a spring. Each fibre's strain is how far its end has moved, plus the share of
+    // the pull that sits under the pointer, so the paper gives first where it is held. A fibre breaks
+    // past its own strength (each a little different, so the tear runs raggedly). Torn free, the sheet hangs
+    // from the hand, swings under its weight, and when let go keeps its throw, tumbles and leaves the page.
+    const perf = $('.slip-perf', slipEl), cvs = $('.slip-fibres', slipEl), g2 = cvs.getContext('2d');
+    const N = 44, G = 1500, KP = 520, CP = 32, KF = 210, CF = 6;
+    let W = 0, H = 0, I = 1, strength = [], broken = [], seed = [];
+    let st = null;          // { C:[x,y], V:[x,y], th, om, free, held, g:[x,y], p:[x,y], el }
+    let raf = 0, last = 0, busy = false, breaksThisFrame = 0;
 
-    form.addEventListener('pointerdown', (e) => {
-      if (busy || e.button !== 0 || !grabbable(e.target)) return;
-      const r = form.getBoundingClientRect();
-      if (rip === 0) setSide(e.clientX < r.left + r.width / 2 ? 'left' : 'right');
-      drag = { id: e.pointerId, y: e.clientY, from: rip, ok: form.checkValidity() };
-      form.setPointerCapture(e.pointerId);
+    function measure() {
+      W = form.offsetWidth; H = form.offsetHeight;
+      I = (W * W + H * H) / 12;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      cvs.width = Math.round(perf.offsetWidth * dpr); cvs.height = Math.round(48 * dpr);
+      g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function fresh() {
+      strength = []; broken = []; seed = [];
+      for (let i = 0; i < N; i++) { strength.push(6.5 * (0.7 + Math.random() * 0.6)); broken.push(false); seed.push(Math.random()); }
+      st = null; form.style.transform = ''; drawPerf(null);
+    }
+    const fx = (i) => ((i + 0.5) / N) * W;                 // where fibre i sits along the line
+    const rot = (th, x, y) => [Math.cos(th) * x - Math.sin(th) * y, Math.sin(th) * x + Math.cos(th) * y];
+    // Where a point of the sheet (in its rest coordinates) is now, relative to its rest position.
+    const at = (s, q) => { const r = rot(s.th, q[0] - W / 2, q[1] - H / 2); return [s.C[0] + r[0], s.C[1] + r[1]]; };
+    const velAt = (s, q) => { const r = rot(s.th, q[0] - W / 2, q[1] - H / 2); return [s.V[0] - s.om * r[1], s.V[1] + s.om * r[0]]; };
+    function colours() { const cs = getComputedStyle(slipEl); return { gap: cs.getPropertyValue('--panel').trim(), line: cs.getPropertyValue('--line-strong').trim(), fibre: cs.getPropertyValue('--muted').trim(), hot: cs.getPropertyValue('--accent').trim() }; }
+    let col = null;
+    new MutationObserver(() => { col = null; drawPerf(st); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    // The perforation, drawn: holes, the torn stretches, and fibres stretched across the gap under strain.
+    function drawPerf(s, strain) {
+      if (!W) measure();
+      col = col || colours();
+      const w = perf.offsetWidth;
+      g2.clearRect(0, 0, w, 48);
+      g2.fillStyle = col.line;
+      for (let x = 0; x < w; x += 6) if ((x / 6) % 2 === 0) g2.fillRect(x, 4.5, 3, 1);
+      g2.fillStyle = col.gap;
+      for (let x = 6; x < w; x += 12) { g2.beginPath(); g2.arc(x, 5, 2.6, 0, 7); g2.fill(); }
+      const step = W / N, off = (w - W) / 2;
+      perf.dataset.torn = broken.filter(Boolean).length;
+      for (let i = 0; i < N; i++) {
+        const x0 = off + i * step;
+        if (broken[i]) {
+          // A torn stretch: a ragged gap down to the stub's edge.
+          g2.fillStyle = col.gap;
+          g2.beginPath(); g2.moveTo(x0, 4 + seed[i] * 2);
+          g2.lineTo(x0 + step * 0.5, 3 + seed[(i + 7) % N] * 3); g2.lineTo(x0 + step + 0.5, 4 + seed[(i + 1) % N] * 2);
+          g2.lineTo(x0 + step + 0.5, 10); g2.lineTo(x0, 10); g2.fill();
+        } else if (s && strain && strain[i] > 1.2) {
+          // Under strain: fibres stretch from the stub to the sheet, brighter the closer they are to giving.
+          const end = at(s, [fx(i), 0]);
+          const k = Math.min(1, strain[i] / strength[i]);
+          g2.strokeStyle = k > 0.75 ? col.hot : col.fibre;
+          g2.globalAlpha = 0.35 + 0.6 * k;
+          g2.lineWidth = 1;
+          for (let f = 0; f < 3; f++) {
+            const x = x0 + step * (0.2 + 0.3 * f);
+            g2.beginPath(); g2.moveTo(x, 5); g2.lineTo(x + end[0] - fx(i) + (f - 1) * 0.6, 10 + Math.max(0, end[1])); g2.stroke();
+          }
+          g2.globalAlpha = 1;
+        }
+      }
+    }
+
+    function begin(e) {
+      measure();
+      if (!st) restPage = null;
+      if (!st) st = { C: [W / 2, H / 2], V: [0, 0], th: 0, om: 0, free: false, el: form };
+      // Where on the sheet it was grabbed, in the sheet's own coordinates.
+      const rest = restCorner();
+      const rel = [e.clientX - rest[0], e.clientY - rest[1]];
+      const d = rot(-st.th, rel[0] - st.C[0], rel[1] - st.C[1]);
+      st.g = [d[0] + W / 2, d[1] + H / 2];
+      st.p = rel;
+      st.held = true;
+      st.ok = form.checkValidity();
       slipEl.classList.add('is-held');
-      e.preventDefault();
+      run();
+    }
+    // The sheet's untransformed top-left corner on screen. Measured once per grab, then kept in page
+    // coordinates so nothing forces a layout while the paper moves.
+    let restPage = null;
+    function restCorner() {
+      if (!restPage || !st) {
+        const t = form.style.transform; form.style.transform = 'none';
+        const r = form.getBoundingClientRect(); form.style.transform = t;
+        restPage = [r.left + window.scrollX, r.top + window.scrollY];
+      }
+      return [restPage[0] - window.scrollX, restPage[1] - window.scrollY];
+    }
+
+    function step(dt) {
+      const s = st;
+      const F = [0, G, 0]; // force x, y (mass 1, so also acceleration) and torque about the centre
+      if (s.held) {
+        const pg = at(s, s.g), vg = velAt(s, s.g);
+        const f = [KP * (s.p[0] - pg[0]) - CP * vg[0], KP * (s.p[1] - pg[1]) - CP * vg[1]];
+        const r = rot(s.th, s.g[0] - W / 2, s.g[1] - H / 2);
+        F[0] += f[0]; F[1] += f[1]; F[2] += r[0] * f[1] - r[1] * f[0];
+        s.pull = f;
+      } else s.pull = [0, 0];
+      const strain = s.free ? null : [];
+      if (!s.free) {
+        let left = 0;
+        for (let i = 0; i < N; i++) {
+          if (broken[i]) continue;
+          left++;
+          const q = [fx(i), 0], p = at(s, q), v = velAt(s, q);
+          const e = [p[0] - q[0], p[1] - q[1]];
+          // Fibres only resist being pulled apart; pushed together, they buckle and carry nothing.
+          const taut = e[1] > 0;
+          const f = taut ? [-KF * 0.35 * e[0] - CF * v[0], -KF * e[1] - CF * v[1]] : [-KF * 0.08 * e[0], -KF * 0.15 * e[1]];
+          const r = rot(s.th, q[0] - W / 2, q[1] - H / 2);
+          F[0] += f[0]; F[1] += f[1]; F[2] += r[0] * f[1] - r[1] * f[0];
+          // Strain: the fibre's own stretch, plus the pull that sits under the hand.
+          const near = s.held ? Math.exp(-Math.pow((q[0] - s.g[0]) / (W * 0.16), 2)) : 0;
+          const tug = Math.max(0, Math.hypot(s.pull[0], s.pull[1]) / KP - 8) * near * 0.09;
+          strain[i] = Math.max(0, e[1]) + 0.3 * Math.abs(e[0]) + tug;
+        }
+        // Only a held sheet tears, never under its own weight; an unfinished one only flexes.
+        if (s.held && s.ok) {
+          let worst = -1, over = 0;
+          for (let i = 0; i < N; i++) if (!broken[i] && strain[i] - strength[i] > over) { over = strain[i] - strength[i]; worst = i; }
+          if (worst >= 0 && breaksThisFrame < 2) {
+            broken[worst] = true; breaksThisFrame++; left--;
+            s.om += (Math.random() - 0.5) * 0.4; // each fibre lets go with a small jolt
+          }
+        }
+        if (left === 0) detach();
+      } else {
+        F[0] -= 1.1 * s.V[0]; F[1] -= 1.1 * s.V[1]; F[2] -= 2.5 * I * s.om;
+        if (!s.held) F[2] += Math.sin(performance.now() / 140 + (s.g ? s.g[0] : 0)) * 0.0009 * I * Math.hypot(s.V[0], s.V[1]); // flutter
+      }
+      s.V[0] += F[0] * dt; s.V[1] += F[1] * dt; s.om += (F[2] / I) * dt;
+      if (!s.free) { s.V[0] *= 0.985; s.V[1] *= 0.985; s.om *= 0.97; } // paper is light: the air takes a lot
+      s.C[0] += s.V[0] * dt; s.C[1] += s.V[1] * dt; s.th += s.om * dt;
+      return strain;
+    }
+
+    function paint(strain) {
+      const s = st;
+      const t = at(s, [0, 0]);
+      const lift = s.free ? Math.max(-14, Math.min(14, s.V[1] * 0.012)) : Math.max(0, Math.min(12, (s.pull ? s.pull[1] : 0) / KP * 0.25));
+      const yaw = s.free ? Math.max(-18, Math.min(18, -s.V[0] * 0.012)) : 0;
+      s.el.style.transform = `translate3d(${t[0].toFixed(2)}px, ${t[1].toFixed(2)}px, 0) rotate(${s.th.toFixed(4)}rad) rotateX(${lift.toFixed(2)}deg) rotateY(${yaw.toFixed(2)}deg)`;
+      if (!s.free) drawPerf(s, strain);
+    }
+
+    function run() {
+      if (raf) return;
+      last = performance.now();
+      const tick = (now) => {
+        raf = 0;
+        if (!st) return;
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        breaksThisFrame = 0;
+        let strain = null;
+        const n = Math.ceil(dt / (1 / 240));
+        for (let k = 0; k < n; k++) strain = step(dt / n) || strain;
+        paint(strain);
+        if (st.free && !st.held && gone()) { finishFlight(); return; }
+        // An attached sheet at rest stops the loop; nothing runs while nothing moves.
+        if (!st.free && !st.held && Math.abs(st.om) < 0.002 && Math.hypot(st.V[0], st.V[1]) < 0.5) {
+          if (!broken.some(Boolean)) { form.style.transform = ''; st = null; drawPerf(null); }
+          return;
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+
+    function gone() {
+      const corner = restCorner();
+      const pts = [[0, 0], [W, 0], [0, H], [W, H]].map((q) => { const p = at(st, q); return [corner[0] + p[0], corner[1] + p[1]]; });
+      const vw = window.innerWidth, vh = window.innerHeight;
+      return pts.every((p) => p[1] > vh + 20) || pts.every((p) => p[0] > vw + 20) || pts.every((p) => p[0] < -20) || pts.every((p) => p[1] < -20) || performance.now() - st.since > 6000;
+    }
+
+    // Torn free: the real form stays put (hidden) and a stand-in sheet carries on in the hand.
+    function detach() {
+      const s = st;
+      const ghost = form.cloneNode(true);
+      ghost.removeAttribute('id');
+      ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      ghost.querySelectorAll('[name]').forEach((n) => n.removeAttribute('name'));
+      ghost.setAttribute('aria-hidden', 'true'); ghost.inert = true;
+      ghost.classList.add('slip-ghost');
+      ghost.style.left = form.offsetLeft + 'px'; ghost.style.top = form.offsetTop + 'px'; ghost.style.width = W + 'px';
+      slipEl.appendChild(ghost);
+      form.style.transform = ''; form.classList.add('is-away');
+      s.el = ghost; s.free = true; s.since = performance.now();
+      drawPerf(s);
+      if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {}
+      if (still.matches) { ghost.remove(); st = null; }
+      send();
+    }
+    function finishFlight() {
+      if (st && st.el !== form) st.el.remove();
+      st = null;
+    }
+
+    // ── Pointer ──
+    let pending = null;
+    const grabbable = (t) => !t.closest('input, textarea, button, a, kbd');
+    form.addEventListener('pointerdown', (e) => {
+      if (busy || e.button !== 0 || !grabbable(e.target) || (st && st.free)) return;
+      pending = { id: e.pointerId, x: e.clientX, y: e.clientY, e };
     });
-    form.addEventListener('pointermove', (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const pulled = Math.max(0, e.clientY - drag.y);
-      // An unfinished slip will not tear: it gives a little and springs back.
-      const cap = drag.ok ? 1 : 0.12;
-      rip = Math.min(cap, Math.max(rip, drag.from + pulled / TEAR));
-      show(Math.min(12, pulled * 0.1));
-      if (rip >= 1) { drag = null; slipEl.classList.remove('is-held'); if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {} send(); }
+    window.addEventListener('pointermove', (e) => {
+      if (pending && e.pointerId === pending.id && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 4) {
+        const p = pending; pending = null;
+        try { form.setPointerCapture(p.id); } catch (x) {}
+        begin(p.e);
+      }
+      if (!st || !st.held) return;
+      const rest = restCorner();
+      st.p = [e.clientX - rest[0], e.clientY - rest[1]];
+      run();
     });
     const letGo = (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const wasOk = drag.ok;
-      drag = null;
+      if (pending && e.pointerId === pending.id) pending = null;
+      if (!st || !st.held) return;
+      st.held = false;
       slipEl.classList.remove('is-held');
-      if (!wasOk) { rip = 0; show(0); form.reportValidity(); return; }
-      show(0); // what tore stays torn
+      if (!st.free && !st.ok) form.reportValidity();
+      run();
     };
-    form.addEventListener('pointerup', letGo);
-    form.addEventListener('pointercancel', letGo);
+    window.addEventListener('pointerup', letGo);
+    window.addEventListener('pointercancel', letGo);
 
-    // Send button and Enter: the same tear, run for you.
-    function autoTear(done) {
-      if (still.matches) { rip = 1; show(0); return done(); }
-      const from = rip, t0 = performance.now(), dur = 320 * (1 - from);
-      if (from === 0) setSide('left');
-      (function step(now) {
-        const k = Math.min(1, (now - t0) / dur);
-        rip = from + (1 - from) * (1 - Math.pow(1 - k, 2));
-        slipEl.style.setProperty('--rip', rip.toFixed(3));
-        if (k < 1) requestAnimationFrame(step); else done();
-      })(t0);
-    }
+    // ── Keyboard: Enter (Ctrl/Cmd+Enter in the message) or the focus-only control tears it for you ──
+    $('#cf-message').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : btn.click(); } });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (busy) return;
+      if (busy || (st && st.free)) return;
       if (!form.reportValidity()) return;
-      autoTear(send);
+      measure(); restPage = null; restCorner();
+      if (still.matches) { for (let i = 0; i < N; i++) broken[i] = true; st = { C: [W / 2, H / 2], V: [0, 0], th: 0, om: 0, el: form, g: [W, H] }; status.tabIndex = -1; status.focus({ preventScroll: true }); return detach(); }
+      // A quick rip from the left, then a flick off to the right.
+      st = st || { C: [W / 2, H / 2], V: [0, 0], th: 0, om: 0, free: false, el: form };
+      st.held = false; st.g = st.g || [W, H];
+      status.tabIndex = -1; status.focus({ preventScroll: true }); // a keyboard user hears the outcome there
+      let i = 0;
+      const rip = () => {
+        if (!st || st.free) return;
+        for (let k = 0; k < 3 && i < N; k++, i++) { broken[i] = true; st.om += 0.05; }
+        st.V[1] += 25;
+        if (i >= N) { detach(); st && (st.V = [1100, -420], st.om = 2.2); run(); return; }
+        run();
+        setTimeout(rip, 16);
+      };
+      rip();
     });
 
+    // ── Send ──
     async function send() {
       if (busy) return;
       busy = true;
       clearTimeout(hintTimer);
       slipEl.classList.remove('is-ready');
-      slipEl.classList.add('is-sending');
-      btn.disabled = true;
-      btn.textContent = 'Sending…';
       status.className = 'form-status';
-      status.textContent = '';
+      status.textContent = 'Sending…';
       const data = { name: form.name.value, email: form.email.value, message: form.message.value };
       let ok = false;
       try {
@@ -2778,32 +2974,28 @@
         });
         ok = res.ok;
       } catch (err) { ok = false; }
-      btn.textContent = 'Send message';
       if (ok) {
         status.className = 'form-status ok';
         status.textContent = 'Message submitted' + (clock ? ' \u00b7 ' + clock.format(new Date()) + ' ET' : '');
-        const fresh = () => {
-          slipEl.classList.remove('is-sending', 'is-flying');
-          form.reset();
-          fields.forEach((f) => { f.was = ''; ink(f, false); });
-          rip = 0; ready = false; show(0);
-          btn.disabled = false; busy = false;
-          if (!still.matches) { slipEl.classList.remove('is-printing'); void slipEl.offsetWidth; slipEl.classList.add('is-printing'); }
-        };
-        if (still.matches) return fresh();
-        slipEl.classList.add('is-flying');
-        setTimeout(fresh, 760);
+        form.reset();
+        fields.forEach((f) => { f.was = ''; ink(f, false); });
+        ready = false;
       } else {
-        // Not accepted: the slip settles back onto the stub with everything still on it.
-        slipEl.classList.remove('is-sending');
-        rip = 0; show(0);
         status.className = 'form-status err';
         status.textContent = 'That did not send. Try again, or email me directly.';
-        btn.disabled = false; busy = false;
-        hint(0);
       }
+      // A fresh slip (or, after a failure, the same words) prints out under the stub.
+      const keep = st && st.free ? st : null;
+      fresh();
+      st = keep; if (keep) run();
+      form.classList.remove('is-away');
+      if (!still.matches) { slipEl.classList.remove('is-printing'); void slipEl.offsetWidth; slipEl.classList.add('is-printing'); }
+      busy = false;
+      if (!ok) hint(0);
     }
     slipEl.addEventListener('animationend', (e) => { if (e.animationName === 'slip-print') slipEl.classList.remove('is-printing'); });
+    window.addEventListener('resize', () => { if (!st) { restPage = null; measure(); drawPerf(null); } });
+    measure(); fresh();
   })();
 
   // ───────────────────────── Closing print ─────────────────────────

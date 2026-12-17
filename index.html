@@ -345,7 +345,7 @@
           <span class="slip-to"><b>To</b> Harris Waseem</span>
           <p class="form-status" id="formStatus" role="status"></p>
         </div>
-        <div class="slip-perf" aria-hidden="true"></div>
+        <div class="slip-perf" aria-hidden="true"><canvas class="slip-fibres"></canvas></div>
         <form class="ticket slip-body" id="contactForm" novalidate>
           <div class="field">
             <label for="cf-name">Name</label>
@@ -360,8 +360,8 @@
             <span class="type type-area"><textarea id="cf-message" name="message" rows="5" placeholder="What are you working on?" required></textarea><span class="type-ink" aria-hidden="true"></span></span>
           </div>
           <div class="ticket-foot">
-            <span class="slip-hint" id="slipHint" aria-hidden="true">Tear along the line to send</span>
-            <button class="btn btn-accent" id="formSubmit" type="submit">Send message</button>
+            <span class="slip-hint" id="slipHint">Grab an edge and tear along the line to send</span>
+            <button class="slip-key" id="formSubmit" type="submit">Tear off and send <kbd>Enter</kbd></button>
           </div>
           <span class="slip-curl" aria-hidden="true"></span>
         </form>
