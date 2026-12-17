@@ -2887,6 +2887,7 @@
       ghost.removeAttribute('id');
       ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
       ghost.querySelectorAll('[name]').forEach((n) => n.removeAttribute('name'));
+      ghost.querySelectorAll('[placeholder]').forEach((n) => n.removeAttribute('placeholder')); // the ink layer carries the words
       ghost.setAttribute('aria-hidden', 'true'); ghost.inert = true;
       ghost.classList.add('slip-ghost');
       ghost.style.left = form.offsetLeft + 'px'; ghost.style.top = form.offsetTop + 'px'; ghost.style.width = W + 'px';
