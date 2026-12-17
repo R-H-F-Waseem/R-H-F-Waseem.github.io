@@ -340,25 +340,32 @@
   <div class="contact-grid">
     <div class="panel">
       <div class="panel-head"><h3>Send a message</h3><span class="panel-meta">Sent through Formspree</span></div>
-      <form class="ticket" id="contactForm" novalidate>
-        <div class="field">
-          <label for="cf-name">Name</label>
-          <input id="cf-name" name="name" type="text" autocomplete="name" placeholder="Your name" required />
-        </div>
-        <div class="field">
-          <label for="cf-email">Email</label>
-          <input id="cf-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required />
-        </div>
-        <div class="field field-wide">
-          <label for="cf-message">Message</label>
-          <textarea id="cf-message" name="message" rows="5" placeholder="What are you working on?" required></textarea>
-        </div>
-        <div class="ticket-foot">
+      <div class="slip" id="slip">
+        <div class="slip-stub">
+          <span class="slip-to"><b>To</b> Harris Waseem</span>
           <p class="form-status" id="formStatus" role="status"></p>
-          <button class="btn btn-accent" id="formSubmit" type="submit">Send message</button>
         </div>
-        <div class="slip-rail" id="slipRail"></div>
-      </form>
+        <div class="slip-perf" aria-hidden="true"></div>
+        <form class="ticket slip-body" id="contactForm" novalidate>
+          <div class="field">
+            <label for="cf-name">Name</label>
+            <span class="type"><input id="cf-name" name="name" type="text" autocomplete="name" placeholder="Your name" required /><span class="type-ink" aria-hidden="true"></span></span>
+          </div>
+          <div class="field">
+            <label for="cf-email">Email</label>
+            <span class="type"><input id="cf-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required /><span class="type-ink" aria-hidden="true"></span></span>
+          </div>
+          <div class="field field-wide">
+            <label for="cf-message">Message</label>
+            <span class="type type-area"><textarea id="cf-message" name="message" rows="5" placeholder="What are you working on?" required></textarea><span class="type-ink" aria-hidden="true"></span></span>
+          </div>
+          <div class="ticket-foot">
+            <span class="slip-hint" id="slipHint" aria-hidden="true">Tear along the line to send</span>
+            <button class="btn btn-accent" id="formSubmit" type="submit">Send message</button>
+          </div>
+          <span class="slip-curl" aria-hidden="true"></span>
+        </form>
+      </div>
     </div>
     <div class="panel">
       <div class="panel-head"><h3>Direct lines</h3></div>

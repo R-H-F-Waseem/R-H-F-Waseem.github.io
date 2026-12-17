@@ -287,6 +287,7 @@ button { font: inherit; color: inherit; }
 
 /* ── Desk intro ───────────────────────────────────── */
 main { display: block; }
+#contact { overflow-x: clip; } /* the sent slip flies off the side of the page without widening it */
 .desk { padding: 14px var(--gutter) var(--gutter); display: grid; gap: 12px; }
 .intro { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 12px; }
 /* The card must not make a stacking context (no z-index, transform, filter or opacity here), or the hoop's
@@ -698,48 +699,97 @@ h1 {
 .kv-links dd a:hover { color: var(--accent); }
 .contact-note { padding: 12px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
 
-/* ── Submission slip: prints below the form once Formspree accepts a message; tears off along its perforation ── */
-.slip-rail { grid-column: 1 / -1; }
-.slip-rail:empty { display: none; }
-.slip { --rip: 0; --lean: 0px; position: relative; margin: 0 -18px -16px; touch-action: none; cursor: grab; user-select: none; }
-.slip.is-held { cursor: grabbing; }
-/* The perforation: punched holes along a dashed fold, the line the slip tears along. */
+/* ── Message slip: the form is a paper slip you type on and tear off to send ── */
+.slip {
+  --rip: 0; --lean: 0px; --ink: var(--text);
+  --paper: color-mix(in srgb, var(--panel-2) 90%, var(--text));
+  position: relative; margin: 12px 12px 14px;
+}
+:root[data-theme="light"] .slip { --paper: #fffdf8; }
+.slip-stub { background: var(--paper); border: 1px solid var(--line); border-bottom: 0; border-radius: 5px 5px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; padding: 12px 18px 10px; font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.slip-to b { margin-right: 8px; font-family: var(--f-cond); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+/* Perforation: punched holes along a dashed fold. */
 .slip-perf {
-  position: relative; height: 10px;
-  background: radial-gradient(circle at 6px 5px, var(--bg) 2.6px, transparent 3.1px) 0 0 / 12px 10px repeat-x,
-    linear-gradient(90deg, var(--line-strong) 50%, transparent 0) 0 4.5px / 6px 1px repeat-x;
+  position: relative; height: 10px; z-index: 1; border-inline: 1px solid var(--line);
+  background: radial-gradient(circle at 6px 5px, var(--panel) 2.6px, transparent 3.1px) 0 0 / 12px 10px repeat-x,
+    linear-gradient(90deg, var(--line-strong) 50%, transparent 0) 0 4.5px / 6px 1px repeat-x, var(--paper);
 }
-/* The split so far: a ragged gap that opens from the left. */
+/* The split so far: a ragged gap that opens from the side being pulled. */
 .slip-perf::after {
-  content: ''; position: absolute; left: 0; top: 1px; height: 8px; width: calc(var(--rip) * 100%); background: var(--bg);
-  clip-path: polygon(0 0, 100% 35%, 100% 65%, 0 100%);
-  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
-          mask: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
+  content: ''; position: absolute; top: 2px; height: 6px; width: calc(var(--rip) * 100%); left: 0;
+  background: var(--panel); border-block: 1px dashed var(--line-strong);
 }
-/* Below the split the slip hinges down at its torn end. */
-.slip-body { transform-origin: 100% 0; transform: translate3d(0, calc(var(--rip) * 6px + var(--lean)), 0) rotate(calc(var(--rip) * 1.6deg)); transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
-.slip.is-held .slip-body { transition: none; }
+.slip[data-side="right"] .slip-perf::after { left: auto; right: 0; }
+.slip.is-ready .slip-perf { animation: perf-flash 1.1s ease-in-out 2; }
+@keyframes perf-flash { 50% { filter: drop-shadow(0 0 3px var(--accent)); background-color: color-mix(in srgb, var(--accent) 22%, transparent); } }
+
 .slip-body {
-  display: grid; gap: 8px; padding: 10px 18px 14px; background: var(--panel-2);
-  border-radius: 0 0 5px 5px; font-family: var(--f-mono); font-size: 12px; color: var(--muted);
+  position: relative; background: var(--paper); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 5px 5px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, .22); padding-bottom: 24px; padding-right: 24px;
+  transform-origin: 100% 0; touch-action: auto;
+  transform: translate3d(0, calc(var(--rip) * 7px + var(--lean)), 0) rotate(calc(var(--rip) * 1.6deg));
+  transition: transform .32s cubic-bezier(.3, 1.4, .5, 1);
 }
-.slip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.slip-head b { font-family: var(--f-cond); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--up); }
-.slip-head span { color: var(--text); }
-.slip-kv { display: grid; gap: 3px; margin: 0; }
-.slip-kv div { display: grid; grid-template-columns: 6ch 1fr; gap: 10px; }
-.slip-kv dt { color: var(--faint); }
-.slip-kv dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-.slip-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; color: var(--faint); }
-.slip-tear {
-  padding: 3px 9px; border: 1px dashed var(--line-strong); border-radius: 3px; background: transparent;
-  font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); cursor: pointer;
+.slip[data-side="right"] .slip-body { transform-origin: 0 0; transform: translate3d(0, calc(var(--rip) * 7px + var(--lean)), 0) rotate(calc(var(--rip) * -1.6deg)); }
+.slip.is-held .slip-body { transition: none; }
+.slip.is-struck .slip-body { animation: platen .09s ease-out; }
+@keyframes platen { 40% { translate: 0 .8px; } }
+
+/* Typed on the paper: blanks to fill, in typewriter mono. */
+.slip .field input, .slip .field textarea {
+  background: transparent; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0;
+  padding: 6px 2px; font-family: var(--f-mono); font-size: 15px; line-height: 26px;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--ink);
 }
-.slip-tear:hover { color: var(--text); border-color: var(--text); }
-.slip.is-printing .slip-body { animation: slip-print .6s steps(10, end) both; }
-.slip.is-torn { animation: slip-off .42s cubic-bezier(.4, 0, .9, .6) forwards; pointer-events: none; }
-@keyframes slip-print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes slip-off { to { transform: translate3d(6px, 80px, 0) rotate(6deg); opacity: 0; } }
+.slip .field textarea {
+  resize: none; overflow: hidden; min-height: 134px; border-bottom: 0;
+  background: repeating-linear-gradient(transparent 0 25px, var(--line) 25px 26px) 0 6px / 100% 26px;
+}
+.slip .field input::placeholder, .slip .field textarea::placeholder { color: var(--faint); -webkit-text-fill-color: var(--faint); }
+.slip .field input:focus, .slip .field textarea:focus { border-color: var(--accent); }
+.type { position: relative; display: block; }
+.type-ink {
+  position: absolute; inset: 0; padding: 6px 2px; pointer-events: none; overflow: hidden;
+  font-family: var(--f-mono); font-size: 15px; line-height: 26px; color: var(--ink); white-space: pre;
+  border-bottom: 1px solid transparent;
+}
+.type-area .type-ink { white-space: pre-wrap; overflow-wrap: break-word; }
+/* The strike: the letter lands hard and a little proud, inked heavy, then settles. */
+.strike { display: inline-block; animation: strike .14s cubic-bezier(.2, 1.6, .4, 1) both; }
+.type-area .strike { display: inline; }
+@keyframes strike {
+  from { transform: translateY(-3px) scale(1.25); opacity: .35; text-shadow: 0 0 0 var(--ink), 0 0 2px var(--ink); }
+  60% { transform: translateY(.5px) scale(.98); opacity: 1; text-shadow: 0 0 1px var(--ink); }
+  to { transform: none; text-shadow: none; }
+}
+.type-area .strike { animation-name: strike-inline; }
+@keyframes strike-inline { from { opacity: .25; text-shadow: 0 -2px 0 var(--ink), 0 0 2px var(--ink); } to { opacity: 1; text-shadow: none; } }
+
+.slip .ticket-foot { touch-action: none; cursor: grab; min-height: 44px; }
+.slip.is-held .ticket-foot { cursor: grabbing; }
+.slip-hint { font-family: var(--f-mono); font-size: 12px; color: var(--faint); opacity: 0; transition: opacity .3s; user-select: none; }
+.slip-hint::after { content: ' \2193'; }
+.slip.is-ready .slip-hint { opacity: 1; color: var(--muted); }
+/* The corner curls up when the slip is ready: something to take hold of. */
+.slip-curl {
+  position: absolute; right: -1px; bottom: -1px; width: 0; height: 0; touch-action: none; cursor: grab;
+  background: linear-gradient(315deg, var(--panel) 0 50%, color-mix(in srgb, var(--paper) 70%, var(--text)) 50% 100%);
+  border-top-left-radius: 4px; box-shadow: -2px -2px 5px rgba(0, 0, 0, .25);
+  transition: width .35s cubic-bezier(.3, 1.6, .5, 1), height .35s cubic-bezier(.3, 1.6, .5, 1);
+}
+.slip-curl::before { content: ''; position: absolute; right: -10px; bottom: -10px; width: 44px; height: 44px; }
+.slip.is-ready .slip-curl { width: 22px; height: 22px; }
+.slip.is-held .slip-curl { width: 30px; height: 30px; }
+
+/* Sending: torn free, held up while Formspree answers. Accepted: it flies off. */
+.slip.is-sending .slip-body { transition: transform .3s ease-out; transform: translate3d(0, 16px, 0) rotate(2.4deg); box-shadow: var(--shadow); z-index: 5; }
+.slip[data-side="right"].is-sending .slip-body { transform: translate3d(0, 16px, 0) rotate(-2.4deg); }
+.slip.is-sending .slip-perf::after { width: 100%; }
+.slip.is-flying .slip-body { animation: slip-fly .7s cubic-bezier(.55, 0, .8, .35) forwards; }
+@keyframes slip-fly { from { transform: translate3d(0, 16px, 0) rotate(2.4deg); } to { transform: translate3d(115vw, -60px, 0) rotate(22deg); } }
+/* A fresh slip feeds out under the stub. */
+.slip.is-printing .slip-body { animation: slip-print .6s steps(12, end) both; }
+@keyframes slip-print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -40px 0); } }
 
 .foot {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px;
@@ -796,6 +846,7 @@ h1 {
   .pt { font-size: 10px; letter-spacing: -0.02em; }
 }
 @media (max-width: 760px) {
+  .slip .field input, .slip .field textarea, .type-ink { font-size: 16px; }
   .print-words, .print-foot { flex-direction: column; align-items: flex-start; gap: 3px; }
   .print-words span::after, .print-foot > span::after { content: none !important; }
 }
@@ -1119,7 +1170,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .sheet[open] { animation: none; }
   .live-dot { animation: none; }
   .print.is-feeding > p, .print.is-feeding .pt { animation: none; }
-  .slip, .slip.is-printing .slip-body { transition: none; animation: none; }
+  .slip-body, .slip-curl, .slip-hint { transition: none !important; }
+  .slip .strike, .slip.is-struck .slip-body, .slip.is-ready .slip-perf, .slip.is-printing .slip-body, .slip.is-flying .slip-body { animation: none !important; }
   .rrow { overflow-x: auto; scrollbar-width: none; }
   .rset[aria-hidden="true"], .tick[aria-hidden="true"] { display: none; }
   .status::before { animation: none !important; }
