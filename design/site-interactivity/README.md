@@ -53,7 +53,8 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 17 December 2026, local session. Latest handoff: `09`.
+- **Updated:** 17 December 2026, cloud session. Latest handoff: `10`.
+- **Waiting for the owner, pull request 30:** the newswire shrinks to one line on scroll, like the quote tape. See `10`.
 - **Direction from the owner:** fun first. Physical, holographic things with the hoop's feel, neat
   to play with. Analysis tools are welcome when they are fun to handle. The site should not be
   overly serious. Keep this creativity going across the site, with little easter eggs. This outranks
