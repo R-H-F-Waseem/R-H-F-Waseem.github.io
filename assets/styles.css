@@ -705,16 +705,10 @@ h1 {
 }
 .foot-note { color: var(--faint); max-width: 80ch; }
 
-/* ── Closing print: the day's wrap for the seven covered names, fed out like a till receipt ── */
+/* ── Closing print: the day's wrap for the seven covered names, a plain printed slip ── */
 .print {
-  flex: 1 0 100%; position: relative; display: grid; gap: 8px; margin: 4px 0 10px; padding: 14px 14px 12px;
-  background: var(--panel); border: 1px solid var(--line); border-top: 0; color: var(--muted);
-}
-/* Perforated top edge: a row of punched holes along a dashed fold. */
-.print::before {
-  content: ''; position: absolute; left: -1px; right: -1px; top: 0; height: 6px;
-  background: radial-gradient(circle at 5px 0, var(--bg) 2.5px, transparent 3px) 0 0 / 10px 6px repeat-x,
-    linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / 100% 1px no-repeat;
+  flex: 1 0 100%; display: grid; gap: 8px; margin: 4px 0 10px; padding: 14px 14px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--line-strong); color: var(--muted);
 }
 .print[hidden] { display: none; }
 .print-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
