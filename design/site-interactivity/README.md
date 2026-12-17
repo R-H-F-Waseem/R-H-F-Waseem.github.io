@@ -54,11 +54,11 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 17 December 2026, cloud session. Latest handoff: `17`.
+- **Updated:** 17 December 2026, cloud session. Latest handoff: `18`.
 - **Lower half, one task at a time (owner's rule):** 1. closing print with Night shift folded in, 2. submission
   slip, 3. Guess the chart as an easter egg. See `13` and `14`.
-- **Item 1 approved:** the closing print is draft pull request 34 (branch `claude/closing-print`), not merged.
-  Stills in `closing-print/`. See `15` to `17`. Next: item 2, the submission slip, as a mockup.
+- **Item 1 live:** the closing print merged as pull request 34 (17 December). Not yet checked on the live
+  site from the cloud. Stills in `closing-print/`. See `15` to `18`. Next: item 2, the submission slip, as a mockup.
   Queued after item 2: tear a ticker off and hang it at the window's edge (owner's idea, `16`).
 - **Live, pull requests 30 to 32 (merged 17 December):** both ribbons shrink to one row with the scroll: the headlines slide down, the quote tape pins its last row (markets). The one-line quote bar is gone. See `10` and `12`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
