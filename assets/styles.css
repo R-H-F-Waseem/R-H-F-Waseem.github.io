@@ -722,6 +722,7 @@ h1 {
 }
 .slip-body input, .slip-body textarea { user-select: text; cursor: text; }
 .slip.is-held .slip-body, .slip.is-held .slip-ghost { cursor: grabbing; }
+.paper-gl { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; }
 .slip-body.is-away { visibility: hidden; }
 .slip-ghost { position: absolute; margin: 0; z-index: 6; pointer-events: none; will-change: transform; box-shadow: 0 18px 40px rgba(0, 0, 0, .35); }
 .slip.is-struck .slip-body { animation: platen .09s ease-out; }

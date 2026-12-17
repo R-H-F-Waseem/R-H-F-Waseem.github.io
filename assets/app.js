@@ -2694,6 +2694,8 @@
         if (ready || !form.checkValidity()) return;
         ready = true;
         slipEl.classList.add('is-ready');
+        const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60));
+        idle(() => cloth.prepaint());
       }, wait == null ? 900 : wait);
     }
 
@@ -2704,7 +2706,7 @@
     // past its own strength (each a little different, so the tear runs raggedly). Torn free, the sheet hangs
     // from the hand, swings under its weight, and when let go keeps its throw, tumbles and leaves the page.
     const perf = $('.slip-perf', slipEl), cvs = $('.slip-fibres', slipEl), g2 = cvs.getContext('2d');
-    const N = 44, G = 1500, KP = 520, CP = 32, KF = 210, CF = 6;
+    const N = 32, G = 1500, KP = 520, CP = 32, KF = 210, CF = 6;
     let W = 0, H = 0, I = 1, strength = [], broken = [], seed = [];
     let st = null;          // { C:[x,y], V:[x,y], th, om, free, held, g:[x,y], p:[x,y], el }
     let raf = 0, last = 0, busy = false, breaksThisFrame = 0;
@@ -2731,7 +2733,7 @@
     new MutationObserver(() => { col = null; drawPerf(st); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
     // The perforation, drawn: holes, the torn stretches, and fibres stretched across the gap under strain.
-    function drawPerf(s, strain) {
+    function drawPerf(s, strain, offs) {
       if (!W) measure();
       col = col || colours();
       const w = perf.offsetWidth;
@@ -2752,14 +2754,14 @@
           g2.lineTo(x0 + step + 0.5, 10); g2.lineTo(x0, 10); g2.fill();
         } else if (s && strain && strain[i] > 1.2) {
           // Under strain: fibres stretch from the stub to the sheet, brighter the closer they are to giving.
-          const end = at(s, [fx(i), 0]);
+          const d = offs ? offs(i) : (() => { const e2 = at(s, [fx(i), 0]); return [e2[0] - fx(i), e2[1]]; })();
           const k = Math.min(1, strain[i] / strength[i]);
           g2.strokeStyle = k > 0.75 ? col.hot : col.fibre;
           g2.globalAlpha = 0.35 + 0.6 * k;
           g2.lineWidth = 1;
           for (let f = 0; f < 3; f++) {
             const x = x0 + step * (0.2 + 0.3 * f);
-            g2.beginPath(); g2.moveTo(x, 5); g2.lineTo(x + end[0] - fx(i) + (f - 1) * 0.6, 10 + Math.max(0, end[1])); g2.stroke();
+            g2.beginPath(); g2.moveTo(x, 5); g2.lineTo(x + d[0] + (f - 1) * 0.6, 10 + Math.max(0, d[1])); g2.stroke();
           }
           g2.globalAlpha = 1;
         }
@@ -2904,19 +2906,379 @@
       st = null;
     }
 
+
+    // ── Bending paper (WebGL) ──
+    // Grabbed, the slip turns into a mesh of points in 3D: nearly unstretchable, a little stiff to bend,
+    // pinned to the perforation along its top row, one pin per fibre. The hand pinches a point and lifts it
+    // off the page, so the paper curls up around it. A pin lets go when the paper pulls on it harder than
+    // that fibre's strength, so the tear starts under the hand. Drawn with perspective, light falling across
+    // the curl, its plain back when it flips, and a shadow that separates as it lifts. Without WebGL the
+    // rigid sheet above is used instead.
+    const cloth = (() => {
+      const COLS = N, ITER = 14, SUB = 2, DAMP = 0.992, GRAV = 1100, LIFT = 22, GIVE = 0.42;
+      let cv = null, gl = null, prog = null, bufP = null, bufUV = null, bufL = null, bufI = null, tex = null, nIdx = 0;
+      let ok = null;
+      let ROWS = 0, n = 0, P, Q, R0, UV, L, cons, nc, dx = 0, dy = 0;
+      let origin = [0, 0];                    // page coordinates of the sheet's rest top-left corner
+      let held = -1, target = [0, 0, 0], lift = 0, free = false, active = false, raf = 0, last = 0, valid = true, since = 0;
+      let strainNow = null, backRGB = [0.8, 0.8, 0.8], vw = 0, vh = 0, askAfter = false;
+
+      function canGL() {
+        if (ok !== null) return ok;
+        try {
+          cv = document.createElement('canvas');
+          cv.className = 'paper-gl'; cv.setAttribute('aria-hidden', 'true');
+          gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true });
+          ok = !!gl && setup();
+        } catch (e) { ok = false; }
+        return ok;
+      }
+      function sh(type, src) { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; }
+      function setup() {
+        const vs = sh(gl.VERTEX_SHADER, `
+          attribute vec3 p; attribute vec2 uv; attribute float l;
+          uniform vec2 view; uniform float f; uniform mediump float shadow;
+          varying vec2 vUV; varying float vL;
+          void main() {
+            vec3 q = p;
+            if (shadow > 0.5) { q.xy += q.z * vec2(0.22, 0.38); q.z = 0.0; }
+            float s = f / (f - q.z);
+            vec2 c = view * 0.5;
+            vec2 xy = c + (q.xy - c) * s;
+            gl_Position = vec4(xy / view * 2.0 - 1.0, -q.z / 2000.0, 1.0);
+            gl_Position.y = -gl_Position.y;
+            vUV = uv; vL = l;
+          }`);
+        const fs = sh(gl.FRAGMENT_SHADER, `
+          precision mediump float;
+          uniform sampler2D tex; uniform mediump float shadow; uniform vec3 back;
+          varying vec2 vUV; varying float vL;
+          void main() {
+            if (shadow > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.2); return; }
+            vec3 c = gl_FrontFacing ? back : texture2D(tex, vUV).rgb; // the mesh winds clockwise on screen
+            gl_FragColor = vec4(c * vL, 1.0);
+          }`);
+        prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+        bufP = gl.createBuffer(); bufUV = gl.createBuffer(); bufL = gl.createBuffer(); bufI = gl.createBuffer();
+        tex = gl.createTexture();
+        return true;
+      }
+
+      // The slip as it looks right now, painted onto a texture: paper, rules, labels and the typed words.
+      // Painted ahead of time, while the writer pauses, so grabbing it costs nothing; repainted if stale.
+      let cache = null;
+      function prepaint() {
+        if (!canGL() || active) return;
+        const r = form.getBoundingClientRect();
+        if (!r.width) return;
+        cache = { key: key(), c: render(r), w: r.width, h: r.height };
+      }
+      const key = () => fields.map((f) => f.box.value).join('\u0000') + '|' + form.offsetWidth + 'x' + form.offsetHeight + '|' + document.documentElement.dataset.theme;
+      function paint() {
+        const r = form.getBoundingClientRect();
+        const c = cache && cache.key === key() ? cache.c : render(r);
+        const dpr = c.width / r.width;
+        const px = c.getContext('2d').getImageData(Math.round(6 * dpr), c.height - 4, 1, 1).data;
+        backRGB = [px[0] / 255 * 0.86, px[1] / 255 * 0.86, px[2] / 255 * 0.86]; // the back: same paper, in its own shade
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return r;
+      }
+      function render(r) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const c = document.createElement('canvas');
+        c.width = Math.ceil(r.width * dpr); c.height = Math.ceil(r.height * dpr);
+        const x = c.getContext('2d'); x.scale(dpr, dpr);
+        const cs = getComputedStyle(slipEl);
+        const paper = cs.getPropertyValue('--paper').trim() || '#222';
+        x.fillStyle = getComputedStyle(form).backgroundColor || paper; x.fillRect(0, 0, r.width, r.height);
+        x.strokeStyle = cs.getPropertyValue('--line').trim(); x.lineWidth = 1;
+        x.strokeRect(0.5, -1, r.width - 1, r.height + 0.5);
+        // Blanks and the ruled message area.
+        $$('input', form).forEach((el) => { const b = el.getBoundingClientRect(); x.strokeStyle = cs.getPropertyValue('--line-strong').trim(); x.beginPath(); x.moveTo(b.left - r.left, b.bottom - r.top - 0.5); x.lineTo(b.right - r.left, b.bottom - r.top - 0.5); x.stroke(); });
+        $$('textarea', form).forEach((el) => {
+          const b = el.getBoundingClientRect(); x.strokeStyle = cs.getPropertyValue('--line').trim();
+          for (let y = b.top - r.top + 6 + 25.5; y < b.bottom - r.top; y += 26) { x.beginPath(); x.moveTo(b.left - r.left, y); x.lineTo(b.right - r.left, y); x.stroke(); }
+        });
+        // Every visible word, line by line, where the page put it.
+        const walk = document.createTreeWalker(form, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+          const host = t.parentElement;
+          if (!host || host.closest('textarea, .slip-key, .sr-only') || !t.data.trim()) continue;
+          const st2 = getComputedStyle(host);
+          x.font = st2.fontWeight + ' ' + st2.fontSize + ' ' + st2.fontFamily;
+          x.fillStyle = st2.color;
+          try { x.letterSpacing = st2.letterSpacing === 'normal' ? '0px' : st2.letterSpacing; } catch (e) {}
+          x.textBaseline = 'middle';
+          const up = st2.textTransform === 'uppercase';
+          let line = '', top = null, left = 0, mid = 0;
+          const flush = () => { if (line.trim()) x.fillText(up ? line.toUpperCase() : line, left, mid); line = ''; };
+          for (let k = 0; k < t.data.length; k++) {
+            range.setStart(t, k); range.setEnd(t, k + 1);
+            const b = range.getBoundingClientRect();
+            if (!b.width && t.data[k] !== ' ') continue;
+            if (top === null || Math.abs(b.top - top) > 4) { flush(); top = b.top; left = b.left - r.left; mid = b.top - r.top + b.height / 2; }
+            line += t.data[k];
+          }
+          flush();
+        }
+        // Empty fields show their placeholders.
+        $$('input, textarea', form).forEach((el) => {
+          if (el.value) return;
+          const b = el.getBoundingClientRect(), st2 = getComputedStyle(el);
+          x.font = st2.fontSize + ' ' + st2.fontFamily; x.fillStyle = cs.getPropertyValue('--faint').trim(); x.textBaseline = 'middle';
+          x.fillText(el.placeholder, b.left - r.left + 2, b.top - r.top + 6 + 13);
+        });
+        return c;
+      }
+
+      function build(r) {
+        const w = r.width, h = r.height;
+        ROWS = Math.max(6, Math.round((COLS - 1) * h / w) + 1);
+        n = COLS * ROWS; dx = w / (COLS - 1); dy = h / (ROWS - 1);
+        P = new Float32Array(n * 3); Q = new Float32Array(n * 3); R0 = new Float32Array(n * 2); UV = new Float32Array(n * 2); L = new Float32Array(n);
+        origin = [r.left + window.scrollX, r.top + window.scrollY];
+        for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+          const k = j * COLS + i;
+          P[k * 3] = Q[k * 3] = R0[k * 2] = i * dx; P[k * 3 + 1] = Q[k * 3 + 1] = R0[k * 2 + 1] = j * dy; P[k * 3 + 2] = Q[k * 3 + 2] = 0;
+          UV[k * 2] = i / (COLS - 1); UV[k * 2 + 1] = j / (ROWS - 1);
+        }
+        // Constraints: [a, b, rest length, stiffness]. Edges and diagonals keep it from stretching; links two
+        // apart resist bending, which is what makes it paper rather than cloth.
+        const list = [];
+        const add = (a, b, k) => { const ax = R0[a * 2] - R0[b * 2], ay = R0[a * 2 + 1] - R0[b * 2 + 1]; list.push(a, b, Math.hypot(ax, ay), k); };
+        for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+          const k = j * COLS + i;
+          if (i + 1 < COLS) add(k, k + 1, 1);
+          if (j + 1 < ROWS) add(k, k + COLS, 1);
+          if (i + 1 < COLS && j + 1 < ROWS) { add(k, k + COLS + 1, 0.9); add(k + 1, k + COLS, 0.9); }
+          if (i + 2 < COLS) add(k, k + 2, 0.9);
+          if (j + 2 < ROWS) add(k, k + 2 * COLS, 0.9);
+          if (i + 4 < COLS) add(k, k + 4, 0.45);           // longer reach: paper curls in wide arcs, it does not crumple
+          if (j + 4 < ROWS) add(k, k + 4 * COLS, 0.45);
+          if (i + 2 < COLS && j + 2 < ROWS) { add(k, k + 2 * COLS + 2, 0.5); add(k + 2, k + 2 * COLS, 0.5); }
+        }
+        cons = new Float32Array(list); nc = list.length / 4;
+        const idx = [];
+        for (let j = 0; j + 1 < ROWS; j++) for (let i = 0; i + 1 < COLS; i++) { const k = j * COLS + i; idx.push(k, k + 1, k + COLS, k + 1, k + COLS + 1, k + COLS); }
+        nIdx = idx.length;
+        gl.bindBuffer(gl.ARRAY_BUFFER, bufUV); gl.bufferData(gl.ARRAY_BUFFER, UV, gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufI); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+      }
+
+      function nearest(px, py) {
+        let best = 0, bd = Infinity;
+        for (let k = 0; k < n; k++) { const d = (P[k * 3] - px) ** 2 + (P[k * 3 + 1] - py) ** 2; if (d < bd) { bd = d; best = k; } }
+        return best;
+      }
+
+      function grab(e) {
+        if (!canGL()) return false;
+        if (!active) {
+          measure();
+          const r = paint(); build(r);
+          if (!cv.parentNode) document.body.appendChild(cv);
+          size();
+          form.classList.add('is-away');
+          active = true; free = false; since = performance.now();
+        }
+        const px = e.clientX + window.scrollX - origin[0], py = e.clientY + window.scrollY - origin[1];
+        const k = nearest(px, py);
+        if (Math.hypot(P[k * 3] - px, P[k * 3 + 1] - py) > Math.max(dx, dy) * 1.2) return false; // missed the paper
+        held = k;
+        target = [px, py, 0]; lift = 0;
+        valid = form.checkValidity();
+        slipEl.classList.add('is-held');
+        loop();
+        return true;
+      }
+      function move(e) {
+        if (held < 0) return;
+        let px = e.clientX + window.scrollX - origin[0], py = e.clientY + window.scrollY - origin[1];
+        if (!free && !valid) {
+          // An unfinished slip will not tear: it bends, and the hand meets stiff resistance.
+          const hx = R0[held * 2], hy = R0[held * 2 + 1];
+          px = hx + (px - hx) * 0.3; py = hy + (py - hy) * 0.3;
+        }
+        target[0] = px; target[1] = py;
+        loop();
+      }
+      function release() {
+        if (held < 0) return;
+        held = -1;
+        slipEl.classList.remove('is-held');
+        if (!free && !valid) askAfter = true; // once it has settled back onto the page
+        loop();
+      }
+
+      function step(h) {
+        const g = GRAV * h * h;
+        if (held >= 0) lift += (LIFT - lift) * 0.12; else lift *= 0.9;
+        for (let k = 0; k < n; k++) {
+          const a = k * 3;
+          const vx = (P[a] - Q[a]) * DAMP, vy = (P[a + 1] - Q[a + 1]) * DAMP, vz = (P[a + 2] - Q[a + 2]) * DAMP;
+          Q[a] = P[a]; Q[a + 1] = P[a + 1]; Q[a + 2] = P[a + 2];
+          P[a] += vx; P[a + 1] += vy + g; P[a + 2] += vz;
+          if (free && held < 0) P[a + 2] += Math.sin(performance.now() / 180 + k * 0.37) * 0.04; // air catches it
+        }
+        const strain = new Float32Array(COLS);
+        for (let it = 0; it < ITER; it++) {
+          if (held >= 0) { const a = held * 3; P[a] = target[0]; P[a + 1] = target[1]; P[a + 2] = lift; }
+          for (let c = 0; c < nc; c++) {
+            const o = c * 4, i = cons[o] * 3, j = cons[o + 1] * 3;
+            const ex = P[j] - P[i], ey = P[j + 1] - P[i + 1], ez = P[j + 2] - P[i + 2];
+            const d = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-6;
+            const m = ((d - cons[o + 2]) / d) * 0.5 * cons[o + 3];
+            P[i] += ex * m; P[i + 1] += ey * m; P[i + 2] += ez * m;
+            P[j] -= ex * m; P[j + 1] -= ey * m; P[j + 2] -= ez * m;
+          }
+          for (let k = 0; k < n; k++) if (P[k * 3 + 2] < 0) P[k * 3 + 2] = 0; // it cannot go through the page
+          if (!free) {
+            // The pins along the perforation. How far the paper pulls each one away is that fibre's strain.
+            for (let i = 0; i < COLS; i++) {
+              if (broken[i]) continue;
+              const a = i * 3;
+              const sy = P[a + 1] - R0[i * 2 + 1], sx = P[a] - R0[i * 2], sz = P[a + 2];
+              if (it === ITER - 1) strain[i] = Math.max(0, sy) + 0.3 * Math.abs(sx) + 0.15 * sz;
+              P[a] = R0[i * 2]; P[a + 1] = R0[i * 2 + 1]; P[a + 2] = 0;
+            }
+          }
+        }
+        if (!free && held >= 0 && valid) {
+          let worst = -1, over = 0;
+          for (let i = 0; i < COLS; i++) if (!broken[i] && strain[i] - strength[i] * GIVE > over) { over = strain[i] - strength[i] * GIVE; worst = i; }
+          if (worst >= 0 && breaksThisFrame < 2) { broken[worst] = true; breaksThisFrame++; }
+          if (broken.every(Boolean)) tornFree();
+        }
+        strainNow = strain;
+      }
+
+      function tornFree() {
+        free = true; since = performance.now();
+        if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {}
+        if (still.matches) { end(); }
+        send();
+      }
+
+      function size() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        vw = document.documentElement.clientWidth; vh = window.innerHeight;
+        cv.style.width = vw + 'px'; cv.style.height = vh + 'px';
+        cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+        gl.viewport(0, 0, cv.width, cv.height);
+      }
+
+      const LD = (() => { const v = [-0.35, -0.55, 0.76], m = Math.hypot(...v); return v.map((a) => a / m); })();
+      function draw() {
+        const ox = origin[0] - window.scrollX, oy = origin[1] - window.scrollY;
+        const pos = new Float32Array(n * 3);
+        for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+          const k = j * COLS + i, a = k * 3;
+          pos[a] = P[a] + ox; pos[a + 1] = P[a + 1] + oy; pos[a + 2] = P[a + 2];
+          // Light across the curl, from the surface normal.
+          const l = (j * COLS + Math.min(COLS - 1, i + 1)) * 3, r = (j * COLS + Math.max(0, i - 1)) * 3;
+          const d = (Math.min(ROWS - 1, j + 1) * COLS + i) * 3, u = (Math.max(0, j - 1) * COLS + i) * 3;
+          const ax = P[l] - P[r], ay = P[l + 1] - P[r + 1], az = P[l + 2] - P[r + 2];
+          const bx = P[d] - P[u], by = P[d + 1] - P[u + 1], bz = P[d + 2] - P[u + 2];
+          let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+          const m = Math.hypot(nx, ny, nz) || 1; nx /= m; ny /= m; nz /= m;
+          L[k] = Math.max(0.55, Math.min(1.2, 1 + 0.6 * (Math.abs(nx * LD[0] + ny * LD[1] + nz * LD[2]) - LD[2])));
+        }
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(prog);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        const at2 = (name, buf, data, sizeN) => { const loc = gl.getAttribLocation(prog, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); if (data) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, sizeN, gl.FLOAT, false, 0, 0); };
+        at2('p', bufP, pos, 3); at2('uv', bufUV, null, 2); at2('l', bufL, L, 1);
+        gl.uniform2f(gl.getUniformLocation(prog, 'view'), vw, vh);
+        gl.uniform1f(gl.getUniformLocation(prog, 'f'), 1400);
+        gl.uniform3f(gl.getUniformLocation(prog, 'back'), backRGB[0], backRGB[1], backRGB[2]);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufI);
+        gl.disable(gl.DEPTH_TEST);
+        gl.uniform1f(gl.getUniformLocation(prog, 'shadow'), 1);
+        gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+        gl.uniform1f(gl.getUniformLocation(prog, 'shadow'), 0);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(gl.getUniformLocation(prog, 'tex'), 0);
+        gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
+        if (!free) drawPerf(null, strainNow, (i) => [P[i * 3] - R0[i * 2], P[i * 3 + 1] - R0[i * 2 + 1]]);
+      }
+
+      function offscreen() {
+        const ox = origin[0] - window.scrollX, oy = origin[1] - window.scrollY, vw = window.innerWidth, vh = window.innerHeight;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (let k = 0; k < n; k++) { const x = P[k * 3] + ox, y = P[k * 3 + 1] + oy; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+        return minY > vh + 30 || maxY < -30 || minX > vw + 30 || maxX < -30 || performance.now() - since > 7000;
+      }
+      function settled() {
+        let v = 0, dev = 0;
+        for (let k = 0; k < n; k++) {
+          const a = k * 3;
+          v = Math.max(v, Math.abs(P[a] - Q[a]) + Math.abs(P[a + 1] - Q[a + 1]) + Math.abs(P[a + 2] - Q[a + 2]));
+          dev = Math.max(dev, Math.abs(P[a] - R0[k * 2]) + Math.abs(P[a + 1] - R0[k * 2 + 1]) + P[a + 2]);
+        }
+        return { v, dev };
+      }
+
+      function loop() {
+        if (raf) return;
+        last = performance.now();
+        const tick = (now) => {
+          raf = 0;
+          if (!active) return;
+          const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
+          breaksThisFrame = 0;
+          const k = Math.max(1, Math.round(dt / (1 / 120)));
+          for (let s2 = 0; s2 < Math.min(4, k * SUB / 2 + 1); s2++) step(1 / 120);
+          draw();
+          if (free && held < 0 && offscreen()) return end();
+          if (!free && held < 0) {
+            const q = settled();
+            // Back flat and untorn: hand the slip back to the page.
+            if (!broken.some(Boolean) && q.dev < 0.6 && q.v < 0.05) return end();
+            if (q.v < 0.01) return; // hanging still; redrawn on scroll
+          }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      }
+      function end() {
+        cancelAnimationFrame(raf); raf = 0;
+        active = false; held = -1; free = false;
+        if (cv && cv.parentNode) cv.remove();
+        if (!busy) form.classList.remove('is-away');
+        drawPerf(null);
+        if (askAfter) { askAfter = false; form.reportValidity(); }
+      }
+      window.addEventListener('scroll', () => { if (active && !raf) draw(); }, { passive: true });
+      window.addEventListener('resize', () => { if (active) { size(); draw(); } });
+      return { grab, move, release, prepaint, get active() { return active; }, get held() { return held >= 0; }, get free() { return free; }, canGL };
+    })();
+
     // ── Pointer ──
     let pending = null;
     const grabbable = (t) => !t.closest('input, textarea, button, a, kbd');
     form.addEventListener('pointerdown', (e) => {
-      if (busy || e.button !== 0 || !grabbable(e.target) || (st && st.free)) return;
+      if (busy || e.button !== 0 || !grabbable(e.target) || (st && st.free) || cloth.free) return;
       pending = { id: e.pointerId, x: e.clientX, y: e.clientY, e };
+    });
+    // A slip left hanging half torn is drawn, not laid out: grab it where it hangs.
+    document.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !cloth.active || cloth.free || cloth.held || e.target.closest('a, button, input, textarea')) return;
+      if (cloth.grab(e)) { pending = null; e.preventDefault(); }
     });
     window.addEventListener('pointermove', (e) => {
       if (pending && e.pointerId === pending.id && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 4) {
         const p = pending; pending = null;
         try { form.setPointerCapture(p.id); } catch (x) {}
-        begin(p.e);
+        if (!cloth.grab(p.e)) begin(p.e);
       }
+      if (cloth.held) { cloth.move(e); return; }
       if (!st || !st.held) return;
       const rest = restCorner();
       st.p = [e.clientX - rest[0], e.clientY - rest[1]];
@@ -2924,6 +3286,7 @@
     });
     const letGo = (e) => {
       if (pending && e.pointerId === pending.id) pending = null;
+      if (cloth.held) { cloth.release(); return; }
       if (!st || !st.held) return;
       st.held = false;
       slipEl.classList.remove('is-held');
