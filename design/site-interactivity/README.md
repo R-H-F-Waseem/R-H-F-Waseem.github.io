@@ -53,15 +53,16 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 16 December 2026, local session. Latest handoff: `07`.
+- **Updated:** 16 December 2026, local session. Latest handoff: `08`.
 - **Direction from the owner:** fun first. Physical, holographic things with the hoop's feel, neat
   to play with. Analysis tools are welcome when they are fun to handle. The site should not be
   overly serious. Keep this creativity going across the site, with little easter eggs. This outranks
   the verdicts in 01 and 02.
 - **Now:** hologram charts (25), the level hoop for narrow screens (26), quicker retries (27) and the
-  relay's shared day charts (28) are merged and live. The live tape mockup is next.
+  relay's shared day charts (28) are merged and live. Rewind is mocked up on branch `claude/tape-rewind` (no pull request)
+  and waits for the owner's verdict: pull the quote tape back and the page replays the day. See `08`.
 - **Ideas after that:**
-  1. Live tape: grab and throw the quote and news rows; they ripple, coast and settle.
+  1. Ticker and news ideas, ranked in `08`. Not throwing: the owner says the hoop already does that.
   2. Loose tiles: board tiles lift, knock their neighbours and spring home.
   3. Research in hand: pick up a report as a 3D object, turn it over, fan its pages.
   4. Tear-off ticket: a sent message prints a ticket you tear off and flick away.
