@@ -400,7 +400,7 @@ h1 {
 .hr-line line { vector-effect: non-scaling-stroke; }
 .hoop-read .up { color: var(--up); } .hoop-read .down { color: var(--down); }
 /* Across the top of a narrower card, the readout is a strip above the text: headline left, detail right. */
-.intro:not(.hoop-corner) .hoop-read { position: static; display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; min-height: 98px;
+.intro:not(.hoop-corner) .hoop-read { position: static; display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 98px;
   padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .intro:not(.hoop-corner) .hoop-read[hidden] { display: none; }
 .intro:not(.hoop-corner) .hr-b { flex: none; }
@@ -955,7 +955,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .notes-list { max-height: none; }
   .skills { grid-template-columns: 1fr; }
   body { font-size: 14.5px; }
-  .topbar { flex-wrap: wrap; gap: 0 12px; align-content: center; padding-top: 6px; }
+  .topbar { flex-wrap: wrap; gap: 0 12px; align-content: center; padding-top: 6px; background: color-mix(in srgb, var(--bg) 97%, transparent); }
   .tabs { order: 3; flex: 0 0 100%; height: 36px; margin: 0 calc(-1 * var(--gutter)); padding: 0 calc(var(--gutter) - 14px); }
   .workspace { grid-template-columns: 1fr; }
   .watch { position: static; max-height: none; }
@@ -994,12 +994,19 @@ html:has(dialog[open]) { overflow: hidden; }
   .sh-stats div:nth-child(odd) { border-right: 0; }
   .sh-stats div:nth-last-child(-n+2):nth-child(odd) { border-bottom: 1px solid var(--line); }
 }
-@media (max-width: 420px) {
+/* The bar is two rows tall on a phone, so its first row must not wrap: a third row spills over the ribbon below.
+   What goes is on the hero as well: the resume button, then the session's name, then its dot. */
+@media (max-width: 600px) {
   .topbar-right .btn-accent { display: none; }
+}
+@media (max-width: 480px) {
   .session { padding: 5px 8px; }
+  .session-label { display: none; }
 }
 @media (max-width: 350px) {
-  .session-label { display: none; }
+  .intro:not(.hoop-corner) .hoop-read { --hr-w: 88px; gap: 10px; }
+  .intro:not(.hoop-corner) .hr-b { flex: 0 1 auto; min-width: 0; }
+  .session { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
