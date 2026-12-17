@@ -2644,6 +2644,92 @@
   });
 
   // ───────────────────────── Contact form ─────────────────────────
+  // Once Formspree accepts a message (res.ok), the status line becomes a stub, "Message submitted ·
+  // 10:40:18 ET", and a slip prints out beneath it along a perforation. Pull the slip down past the
+  // perforation, or press Tear off, and it tears away; the stub stays. Formspree confirms submission,
+  // not delivery, so nothing here says delivered or read.
+  const slip = (() => {
+    const rail = $('#slipRail');
+    let clock = null, day = null;
+    try {
+      clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' });
+    } catch (e) {}
+    const TEAR = 90; // pixels of pull that split the whole perforation
+    let el = null, drag = null, raf = 0, rip = 0;
+
+    function tear(fromKey) {
+      if (!el) return;
+      const gone = el;
+      el = null;
+      const stub = $('#formStatus');
+      if (fromKey) { stub.tabIndex = -1; stub.focus(); }
+      if (still.matches) { gone.remove(); return; }
+      gone.classList.add('is-torn');
+      gone.addEventListener('animationend', (e) => { if (e.target === gone) gone.remove(); });
+      setTimeout(() => gone.remove(), 900);
+    }
+
+    // The perforation splits from the left as the slip is pulled, and the torn end hangs lower. A part
+    // that has torn stays torn; once the split reaches the right edge the slip comes away.
+    function setRip(v, lean) {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        if (!el) return;
+        el.style.setProperty('--rip', v.toFixed(3));
+        el.style.setProperty('--lean', (lean || 0).toFixed(1) + 'px');
+      });
+    }
+
+    function print(d, at) {
+      if (el) { el.remove(); el = null; }
+      const when = clock ? clock.format(at) + ' ET' : '';
+      const stub = $('#formStatus');
+      stub.className = 'form-status ok';
+      stub.textContent = 'Message submitted' + (when ? ' \u00b7 ' + when : '');
+      const msg = d.message.replace(/\s+/g, ' ').trim();
+      el = document.createElement('div');
+      el.className = 'slip' + (still.matches ? '' : ' is-printing');
+      el.innerHTML = `
+        <div class="slip-perf" aria-hidden="true"></div>
+        <div class="slip-body">
+          <p class="slip-head"><b>Submitted</b><span>${esc(day ? day.format(at) : '')}</span><span>${esc(when)}</span></p>
+          <dl class="slip-kv">
+            <div><dt>From</dt><dd>${esc(d.name)} &lt;${esc(d.email)}&gt;</dd></div>
+            <div><dt>Note</dt><dd>${esc(msg.length > 90 ? msg.slice(0, 88) + '\u2026' : msg)}</dd></div>
+          </dl>
+          <p class="slip-foot"><span>Sent through Formspree. I reply by email.</span>
+            <button type="button" class="slip-tear">Tear off<span class="sr-only"> this submission slip</span></button></p>
+        </div>`;
+      rail.appendChild(el);
+      el.querySelector('.slip-tear').addEventListener("click", () => tear(true));
+      el.addEventListener('animationend', (e) => { if (e.target === el) el && el.classList.remove('is-printing'); });
+      rip = 0;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: rip };
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('is-held');
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const pulled = Math.max(0, e.clientY - drag.y);
+        rip = Math.min(1, Math.max(rip, drag.from + pulled / TEAR));
+        setRip(rip, Math.min(10, pulled * 0.12));
+        if (rip >= 1) { drag = null; el.classList.remove('is-held'); tear(false); }
+      });
+      const let_go = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        drag = null;
+        el.classList.remove('is-held');
+        setRip(rip, 0); // the paper settles back, but what tore stays torn
+      };
+      el.addEventListener('pointerup', let_go);
+      el.addEventListener('pointercancel', let_go);
+    }
+    return { print, clear: () => { if (el) { el.remove(); el = null; } } };
+  })();
+
   $('#contactForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target;
@@ -2654,6 +2740,7 @@
     btn.textContent = 'Sending…';
     status.className = 'form-status';
     status.textContent = '';
+    slip.clear();
     const data = { name: form.name.value, email: form.email.value, message: form.message.value };
     try {
       const res = await fetch('https://formspree.io/f/mqejbowp', {
@@ -2663,8 +2750,7 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       form.reset();
-      status.className = 'form-status ok';
-      status.textContent = 'Message sent. I will reply by email.';
+      slip.print(data, new Date());
     } catch (err) {
       status.className = 'form-status err';
       status.textContent = 'That did not send. Try again, or email me directly.';
