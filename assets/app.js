@@ -1868,14 +1868,23 @@
     }
 
     // Grab. Press and drag the ring to turn it; let go and it coasts. Press and drag a name the pointer has
-    // rested on to pick it up and carry it; let go and it is thrown with the speed of the hand.
+    // pressed and held to pick it up and carry it; let go and it is thrown with the speed of the hand.
     let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [], turning = false, carried = null, carry = [], pull = [0, 0], gone = [0, 0];
+    let armT = 0;
     const sling = document.createElement('div'); sling.className = 'hoop-sling'; sling.hidden = true; card.appendChild(sling);
     card.addEventListener('pointerdown', (e) => {
       if (!G || e.button !== 0 || !e.target.closest('.hoop-it, .hoop-grip')) return;
       downEl = itemOf(e.target); downTouch = e.pointerType === 'touch';
       downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = []; carry = []; pull = [0, 0]; gone = [0, 0];
-      carried = downEl && downEl.held && performance.now() - downEl.heldAt > 220 && !still.matches ? downEl : null;
+      // Press a name and move at once, and the ring turns. Press and keep still for a moment, and the name comes
+      // away in the hand: it swells to show it, and from then on it is carried.
+      carried = null; clearTimeout(armT);
+      const want = downEl;
+      if (want && !still.matches) armT = setTimeout(() => {
+        if (!dragging || turning || movedPx > 5 || downEl !== want || want.out) return;
+        if (!want.held) surface(want);
+        carried = want; want.liftTo = 2.6; grip.classList.add('drag'); schedule();
+      }, 160);
       dragging = true; turning = false; schedule();
     });
     window.addEventListener('pointermove', (e) => {
@@ -1895,7 +1904,7 @@
           Object.assign(sling.style, { left: downX - b.left + 'px', top: downY - b.top + 'px', width: len + 'px', transform: `rotate(${Math.atan2(e.clientY - downY, e.clientX - downX)}rad)` });
           sling.hidden = len < 14;
         } else {
-          if (!turning) { turning = true; grip.classList.add('drag'); items.forEach(sink); }
+          if (!turning) { turning = true; clearTimeout(armT); grip.classList.add('drag'); items.forEach(sink); }
           travel -= du; samples.push([t, -du]); samples = samples.filter((p) => t - p[0] < 90);
           if (!still.matches) {                         // the sideways part of the pull tips the ring; near an end it also pitches it
             const b = card.getBoundingClientRect(), reach = Math.max(-1, Math.min(1, (((e.clientX - b.left) * G.d[0] + (e.clientY - b.top) * G.d[1]) - G.uc) / G.a));
@@ -1909,7 +1918,8 @@
     const release = (tap) => {
       if (!dragging) return;
       dragging = false; grip.classList.remove('drag');
-      const it = carried; carried = null; sling.hidden = true;
+      const it = carried; carried = null; sling.hidden = true; clearTimeout(armT);
+      if (it && it.held) it.liftTo = 1;
       if (movedPx <= 5 && tap) {
         // On a touch screen the first tap lights a name and the second opens it.
         if (downEl && downTouch && !downEl.held) surface(downEl);
