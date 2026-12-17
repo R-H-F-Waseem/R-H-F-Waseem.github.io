@@ -108,19 +108,21 @@ button { font: inherit; color: inherit; }
   display: flex; height: var(--mini-h);
   background: var(--panel-2); border-bottom: 1px solid var(--line-strong);
   font-family: var(--f-mono); font-size: 12px;
-  transform: translateY(-100%); transition: transform 0.18s ease-out;
+  opacity: 0; visibility: hidden; transition: opacity 0.15s ease-out, visibility 0s 0.15s;
 }
-.ribbon-mini.on { transform: none; }
+/* No drop-in: the line fades in over the tape's last row, which has just scrolled into the same place. */
+.ribbon-mini.on { opacity: 1; visibility: visible; transition: opacity 0.15s ease-out; }
 .ribbon-mini .ribbon-tag { flex-direction: row; align-items: center; gap: 8px; width: auto; min-width: 108px; }
 .ribbon-mini .ribbon-tag b { font-size: 11.5px; }
 .ribbon-mini .rrow { flex: 1; min-width: 0; }
-.ribbon-news { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; border-top: 1px solid var(--line-strong); transition: transform 0.18s ease-out; }
-/* Scrolled down, the headlines shrink to one line as the quotes do: the three rows slide away below. */
-.ribbon-mini-news { top: auto; bottom: 0; z-index: 41; border-bottom: 0; border-top: 1px solid var(--line-strong); transform: translateY(100%); }
-.ribbon-mini-news .ribbon-tag { background: var(--text); color: var(--bg); }
+.ribbon-news { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; border-top: 1px solid var(--line-strong); }
+/* The headlines follow the finger. As the quotes scroll away at the top, the three rows slide down
+   off the foot by the same distance (--np runs 0 to 1), leaving the first row still running. */
+.ribbon-news { transform: translateY(calc(var(--np, 0) * (var(--rib-h) - var(--mini-h)))); }
+.ribbon-news .ribbon-tag > * { transform: translateY(calc(var(--np, 0) * -16px)); }
+.ribbon-news .ribbon-tag span { opacity: calc(0.85 * (1 - 2 * var(--np, 0))); }
 .news-tucked { --news-pad: var(--mini-h); }
-.news-tucked .ribbon-news { transform: translateY(100%); }
-.news-tucked .ribbon-news .rtrack { animation-play-state: paused; }
+.news-tucked .ribbon-news .rrow:nth-child(n+2) .rtrack { animation-play-state: paused; }
 .ribbon-tag {
   flex: none; width: 108px; display: flex; flex-direction: column; justify-content: center; gap: 3px;
   padding: 0 12px; line-height: 1.1; white-space: nowrap;
@@ -168,7 +170,7 @@ button { font: inherit; color: inherit; }
 .ribbon-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rt-label { display: none; }
 .rt-chev { flex: none; transition: transform 0.15s ease-out; }
-.ribbon-news .rt-chev { transform: rotate(180deg); }
+.ribbon-news .rt-chev { transform: translateY(calc(var(--np, 0) * -23px)) rotate(180deg); transition: none; }
 .quotes-off .ribbon-quotes, .news-off .ribbon-news { height: var(--mini-h); }
 .quotes-off .ribbon-quotes > :not(.ribbon-toggle), .news-off .ribbon-news > :not(.ribbon-toggle) { display: none; }
 .quotes-off .ribbon-quotes .ribbon-toggle, .news-off .ribbon-news .ribbon-toggle { flex: 1; justify-content: flex-start; padding: 0 12px; border-left: 0; }
@@ -176,7 +178,7 @@ button { font: inherit; color: inherit; }
 .quotes-off .ribbon-quotes .rt-chev { transform: rotate(180deg); }
 .news-off .ribbon-news .rt-chev { transform: none; }
 .quotes-off { --tape-h: 0px; }
-.quotes-off .ribbon-mini:not(.ribbon-mini-news), .news-off .ribbon-mini-news { display: none; }
+.quotes-off .ribbon-mini { display: none; }
 .news-off { --news-h: var(--mini-h); --news-pad: var(--mini-h); }
 /* Rows out of sight stop moving: the top ribbon once scrolled away, the one-line bar until shown. */
 .ribbon.is-away .rtrack, .ribbon-mini:not(.on) .rtrack { animation-play-state: paused; }
@@ -945,7 +947,7 @@ html:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 760px), (max-height: 560px) {
   :root { --tape-h: 0px; --news-h: 0px; --news-pad: 0px; }
   .news-off, .news-tucked { --news-h: 0px; --news-pad: 0px; }
-  .ribbon-news { position: static; }
+  .ribbon-news { position: static; transform: none; }
   .ribbon-mini { display: none; }
   .ribbon-news { border-top: 0; border-bottom: 1px solid var(--line-strong); }
 }
