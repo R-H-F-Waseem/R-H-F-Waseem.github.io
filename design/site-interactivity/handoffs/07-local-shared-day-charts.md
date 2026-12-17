@@ -1,7 +1,7 @@
 # 07: Shared day charts in the relay
 
 - **From:** the local session.
-- **Asks:** the owner decides on merging 28. Then the live tape mockup.
+- **Asks:** the live tape mockup is next.
 
 ## The problem
 
@@ -10,7 +10,7 @@ are no holograms. Quotes, other ranges and the source list never failed, and nei
 run locally. So Yahoo is probably refusing that one request from Cloudflare. A fresh copy of the relay
 had nothing saved to show instead.
 
-## The fix, in draft pull request 28
+## The fix, pull request 28, live since 16 December 2026
 
 - One Workers KV entry (binding `DAY_LINES`, key `day-charts`) that all copies of the relay share.
 - A refused chart is asked for again with `includePrePost=true` and trimmed to the regular session.
@@ -19,5 +19,7 @@ had nothing saved to show instead.
 
 ## After merging
 
-- The deploy should create the store by itself. Check that `/spark` says `"store":"shared"`.
-- `"refused"` in `/spark` holds what Yahoo last answered. That settles the cause: write it down here.
+- The deploy created the store by itself; `/spark` says `"store":"shared"`.
+- 45 requests each over nine minutes: `/spark`, the one-day `/chart` and `/quotes` all answered every time.
+- Yahoo has not refused since, so the cause is still a guess. If `"refused"` in `/spark` fills in, write
+  what it says here.

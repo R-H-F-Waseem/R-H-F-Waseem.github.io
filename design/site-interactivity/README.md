@@ -58,9 +58,8 @@ the current state in under 20 lines. Handoffs hold the detail; keep each under 5
   to play with. Analysis tools are welcome when they are fun to handle. The site should not be
   overly serious. Keep this creativity going across the site, with little easter eggs. This outranks
   the verdicts in 01 and 02.
-- **Now:** hologram charts (25), the level hoop for narrow screens (26) and quicker retries for the day
-  lines (27) are merged and live. Draft pull request 28 (`claude/shared-day-lines`) waits for the
-  owner: merging it deploys the relay. The live tape mockup is next.
+- **Now:** hologram charts (25), the level hoop for narrow screens (26), quicker retries (27) and the
+  relay's shared day charts (28) are merged and live. The live tape mockup is next.
 - **Ideas after that:**
   1. Live tape: grab and throw the quote and news rows; they ripple, coast and settle.
   2. Loose tiles: board tiles lift, knock their neighbours and spring home.
@@ -72,5 +71,5 @@ the current state in under 20 lines. Handoffs hold the detail; keep each under 5
 - **Cut:** equity curve (no data), throwable chips, bell effects, career timeline.
 - **Blocked on the owner:** the DCF workbook download must be updated before Flex the model goes live;
   the PayPal position figures must be confirmed before any trade replay.
-- **Known problem:** the relay answers 502 for `/spark` and the one-day `/chart` now and then. 28 is the
-  fix; details in `07`.
+- **Watch:** the relay's 502s stopped after 28 (45 of 45 fine). `"refused"` in `/spark` will show what
+  Yahoo answers if it refuses again; nothing yet.
