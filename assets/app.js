@@ -1794,7 +1794,7 @@
     const knock = (a, b, u, w) => { const ma = heft(a), mb = heft(b), p = ma * u + mb * w, e = 0.7 * (u - w); return [(p - mb * e) / (ma + mb), (p + ma * e) / (ma + mb)]; };
     // Hit hard enough, a name on the near side is knocked clean out of the ring. It floats off toward the reader,
     // tumbling, while its place stays open; then the tape runs backwards and it returns the way it came.
-    const BREAK = 700, AWAY = 1.9, BACK = 0.55;
+    const BREAK = 620, AWAY = 1.9, BACK = 0.55;
     function burst(it) {
       if (it.out || it.free || it.held || it === carried || still.matches || !(it.facing > 0.3) || items.filter((x) => x.out).length >= 4) return;
       const speed = Math.hypot(it.vs, it.vv);
@@ -1805,6 +1805,8 @@
       it.el.classList.add('out');
       va += (it.skew < 0 ? -1 : 1) * 0.5;               // the ring feels it go
     }
+    // A knock breaks a name out when it leaves it moving fast and much faster than it was: a blow, not a jostle.
+    const hard = (it, was) => { const now = Math.hypot(it.vs, it.vv); if (now > BREAK && now > was + 250) burst(it); };
     function float(it, dt) {
       const o = it.out;
       if (!o.back) {
@@ -1843,7 +1845,9 @@
         }
         it.s += it.vs * dt; it.o += it.vv * dt;
         const top = lo + it.ht / 2, bot = hi - it.ht / 2;                        // the band's edges turn it back
-        if (it.o < top) { it.o = top; it.vv = Math.abs(it.vv) * 0.5; } else if (it.o > bot) { it.o = bot; it.vv = -Math.abs(it.vv) * 0.5; }
+        // A name let go off the band is left to come back in; the edges only turn back one that is heading out.
+        if (it.o < top && it.vv <= 0) { if (it.o > top - 8) it.o = top; it.vv = Math.abs(it.vv) * 0.5 + (top - it.o) * 6 * dt; }
+        else if (it.o > bot && it.vv >= 0) { if (it.o < bot + 8) it.o = bot; it.vv = -Math.abs(it.vv) * 0.5 - (it.o - bot) * 6 * dt; }
         if (!loose(it)) { it.s = it.hs; it.o = it.ho; it.vs = it.vv = 0; }
       });
       live.forEach((a) => {
@@ -1854,10 +1858,10 @@
           if (px <= 0 || py <= 0) return;
           if (px < py) {                                 // they meet end to end: part them and swap speed along the ring
             const sg = dx >= 0 ? 1 : -1; a.s -= sg * px / 2; b.s += sg * px / 2;
-            if ((a.vs - b.vs) * sg > 0) { [a.vs, b.vs] = knock(a, b, a.vs, b.vs); if (Math.abs(b.vs) > BREAK) burst(b); else if (Math.abs(a.vs) > BREAK) burst(a); }
+            if ((a.vs - b.vs) * sg > 0) { const was = [Math.hypot(a.vs, a.vv), Math.hypot(b.vs, b.vv)]; [a.vs, b.vs] = knock(a, b, a.vs, b.vs); hard(a, was[0]); hard(b, was[1]); }
           } else {                                       // one above the other: the same, across the ring
             const sg = dy >= 0 ? 1 : -1; a.o -= sg * py / 2; b.o += sg * py / 2;
-            if ((a.vv - b.vv) * sg > 0) { [a.vv, b.vv] = knock(a, b, a.vv, b.vv); if (Math.abs(b.vv) > BREAK) burst(b); else if (Math.abs(a.vv) > BREAK) burst(a); }
+            if ((a.vv - b.vv) * sg > 0) { const was = [Math.hypot(a.vs, a.vv), Math.hypot(b.vs, b.vv)]; [a.vv, b.vv] = knock(a, b, a.vv, b.vv); hard(a, was[0]); hard(b, was[1]); }
           }
         });
       });
@@ -1865,12 +1869,12 @@
 
     // Grab. Press and drag the ring to turn it; let go and it coasts. Press and drag a name the pointer has
     // rested on to pick it up and carry it; let go and it is thrown with the speed of the hand.
-    let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [], turning = false, carried = null, carry = [], pull = [0, 0];
+    let downEl = null, downTouch = false, downX = 0, downY = 0, lastX = 0, lastY = 0, movedPx = 0, samples = [], turning = false, carried = null, carry = [], pull = [0, 0], gone = [0, 0];
     const sling = document.createElement('div'); sling.className = 'hoop-sling'; sling.hidden = true; card.appendChild(sling);
     card.addEventListener('pointerdown', (e) => {
       if (!G || e.button !== 0 || !e.target.closest('.hoop-it, .hoop-grip')) return;
       downEl = itemOf(e.target); downTouch = e.pointerType === 'touch';
-      downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = []; carry = []; pull = [0, 0];
+      downX = lastX = e.clientX; downY = lastY = e.clientY; movedPx = 0; samples = []; carry = []; pull = [0, 0]; gone = [0, 0];
       carried = downEl && downEl.held && performance.now() - downEl.heldAt > 220 && !still.matches ? downEl : null;
       dragging = true; turning = false; schedule();
     });
@@ -1881,7 +1885,8 @@
       if (movedPx > 5) {
         if (carried) {
           grip.classList.add('drag'); clearTimeout(sinkT);
-          carried.s -= du; carried.o = Math.max(G.c0 + 5 + carried.ht / 2, Math.min(G.c0 + G.W - 5 - carried.ht / 2, carried.o + dn));
+          carried.s -= du; carried.o += dn;                // in the hand it goes where the hand goes, off the band too
+          gone[0] += du; gone[1] += dn;
           carry.push([t, -du, dn]); carry = carry.filter((p) => t - p[0] < 90);
           // The pull so far, drawn as a line back to where the name was picked up: hold it there and let go, and
           // the name is launched back along that line, harder for a longer pull.
@@ -1911,16 +1916,19 @@
         else if (downEl) openSheet(downEl.sym, downEl.el);   // focus comes back to the name, not to the whole ring
         else if (downTouch) items.forEach(sink);
       } else if (it) {
-        const span = Math.max(16, performance.now() - (carry.length ? carry[0][0] : 0)) / 1000, lim = (v, m) => Math.max(-m, Math.min(m, v));
-        it.kick = carry.length ? [lim(carry.reduce((a, p) => a + p[1], 0) / span, 1500), lim(carry.reduce((a, p) => a + p[2], 0) / span, 900)] : null;
-        // Let go while still moving and it is thrown with the hand. Let go while holding it back and it is launched
-        // the other way, like a catapult.
+        // The hand's speed over the last moments before letting go. A hand that is only trembling counts as still.
+        const now = performance.now(), lim = (v, m) => Math.max(-m, Math.min(m, v));
+        const late = carry.filter((p) => now - p[0] < 90), hand = [late.reduce((a, p) => a + p[1], 0) / 0.09, late.reduce((a, p) => a + p[2], 0) / 0.09];
+        const far = Math.hypot(pull[0], pull[1]), back = Math.hypot(gone[0], gone[1]);
+        // Let go in mid-swing and it is thrown with the hand. Let go while holding it back and it is launched the
+        // other way, like a catapult: aimed through the point it was picked up from, harder for a longer pull.
         it.ghost = 0;
-        if (!it.kick || Math.hypot(it.kick[0], it.kick[1]) < 90) {
-          const far = Math.hypot(pull[0], pull[1]);
-          it.kick = far > 14 ? [lim(pull[0] * 9, 1500), lim(-pull[1] * 9, 900)] : null;
-          if (it.kick && !still.matches) it.ghost = far;   // the way back to where it was picked up is clear
-        }
+        if (Math.hypot(hand[0], hand[1]) > 420) it.kick = [lim(hand[0], 1500), lim(hand[1], 900)];
+        else if (far > 14 && back > 4) {
+          const power = Math.min(1700, 260 + far * 10);
+          it.kick = [gone[0] / back * power, -gone[1] / back * power];
+          if (!still.matches) it.ghost = back;             // the way back to where it was picked up is clear
+        } else it.kick = null;
         sink(it);
       } else if (turning && samples.length) {
         const span = Math.max(16, performance.now() - samples[0][0]);
