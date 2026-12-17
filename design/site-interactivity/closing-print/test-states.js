@@ -12,6 +12,7 @@ function fixture(time, opts = {}) {
   if (opts.drop) d.quotes.items = d.quotes.items.filter((q) => !opts.drop.includes(q.symbol));
   if (opts.old) d.quotes.items.forEach((q) => { if (opts.old.includes(q.symbol)) q.time = opts.oldTime; });
   if (opts.empty) d.quotes.items = [];
+  if (opts.big) d.quotes.items.forEach((q) => { if (opts.big[q.symbol] != null) q.pct = opts.big[q.symbol]; });
   return d;
 }
 const STATES = {
@@ -22,6 +23,7 @@ const STATES = {
   partial:  { clock: '2026-12-16T23:20:00Z', feed: fixture('2026-12-16T21:00:03Z', { drop: ['EW'], old: ['JNJ'], oldTime: '2026-12-15T21:00:01Z' }), btc: 2.14 },
   early:    { clock: '2026-12-16T22:10:00Z', feed: fixture('2026-12-16T20:30:00Z') },
   none:     { clock: '2026-12-16T23:20:00Z', feed: fixture('2026-12-16T21:00:03Z', { empty: true }) },
+  big:      { clock: '2026-12-16T23:20:00Z', feed: fixture('2026-12-16T21:00:03Z', { big: { PYPL: 12.34, UBER: -10.87, SYK: -14.2 } }), btc: 2.14 },
   paused:   { clock: '2026-12-16T23:20:00Z', feed: fixture('2026-12-16T21:00:03Z'), btc: 2.14, paused: true },
 };
 async function shoot(name, { theme = 'dark', phone = false, motion = 'no-preference', fps = false } = {}) {
