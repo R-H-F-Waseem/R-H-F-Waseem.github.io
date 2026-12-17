@@ -53,7 +53,7 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 16 December 2026, local session. Latest handoff: `08`.
+- **Updated:** 17 December 2026, local session. Latest handoff: `08`.
 - **Direction from the owner:** fun first. Physical, holographic things with the hoop's feel, neat
   to play with. Analysis tools are welcome when they are fun to handle. The site should not be
   overly serious. Keep this creativity going across the site, with little easter eggs. This outranks
@@ -72,5 +72,7 @@ the current state in under 20 lines. Handoffs hold the detail; keep each under 5
 - **Cut:** equity curve (no data), throwable chips, bell effects, career timeline.
 - **Blocked on the owner:** the DCF workbook download must be updated before Flex the model goes live;
   the PayPal position figures must be confirmed before any trade replay.
+- **Bug, fix waiting:** after midnight New York time, holograms face backwards and tile lines are squashed.
+  Yahoo moves the session on before the prices. Draft pull request 29 fixes it in the relay; merging deploys it.
 - **Watch:** the relay's 502s stopped after 28 (45 of 45 fine). `"refused"` in `/spark` will show what
   Yahoo answers if it refuses again; nothing yet.
