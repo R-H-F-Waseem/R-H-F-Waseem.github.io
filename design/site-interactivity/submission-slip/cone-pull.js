@@ -10,7 +10,7 @@ const [name, grab, dir, stepsS, everyS, theme] = process.argv.slice(2);
   await page.route('https://formspree.io/**', async (r) => { await new Promise((z) => setTimeout(z, 1500)); r.fulfill({ status: 200, body: '{}' }); });
   await page.route('**/assets/app.js*', async (r) => {
     let body = fs.readFileSync(__dirname + '/../../../assets/app.js', 'utf8');
-    body = body.replace("return { grab, step, pos, strain, grip,", "window.__cone = { get s() { return { k, T, lift, lag, L, bg, end, fold: fover, fPhi: fon, ax, gp: grip().p, z: [] }; } };\n      return { grab, step, pos, strain, grip,");
+    body = body.replace("return { grab, step, pos, strain, grip,", "window.__cone = { get s() { return { k, T, lift, lag, L, bg, end, fold: fover, fPhi: fphi, ax, gp: grip().p, z: [] }; } };\n      return { grab, step, pos, strain, grip,");
     r.fulfill({ body, contentType: 'application/javascript' });
   });
   await page.goto('http://localhost:8765/index.html#contact'); await page.waitForTimeout(800);
@@ -39,6 +39,6 @@ const [name, grab, dir, stepsS, everyS, theme] = process.argv.slice(2);
   const first = log.find((r) => r.k > 0);
   let jump = 0; for (let q = 6; q < log.length; q++) if (log[q].k < 32 && log[q-1].k < 32) jump = Math.max(jump, Math.hypot(log[q].gx - log[q-1].gx, log[q].gy - log[q-1].gy));
   console.log(name, '| first snap at step', first ? first.i : '-', '| free at', log.done || '-', '| max lift pre-snap', Math.max(...log.filter((r) => r.k === 0).map((r) => r.lift)).toFixed(2), '| biggest lurch per step', Math.round(jump), 'px | max lag', Math.max(...log.map((r) => r.lag)), '| errors', errs.length ? errs.slice(0, 3) : 0);
-  console.log(log.filter((r, i) => i % Math.max(1, Math.round(steps / 26)) === 0).map((r) => `${r.i}:k${r.k} over${r.f} on${r.phi} T${r.T} lift${r.lift} lag${r.lag} d(${r.gx},${r.gy})`).join('\n'));
+  console.log(log.filter((r, i) => i % Math.max(1, Math.round(steps / 26)) === 0).map((r) => `${r.i}:k${r.k} pull${r.f} lean${r.phi} T${r.T} lift${r.lift} lag${r.lag} d(${r.gx},${r.gy})`).join('\n'));
   await b.close();
 })();

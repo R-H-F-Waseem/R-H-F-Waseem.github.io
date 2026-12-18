@@ -56,17 +56,17 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 18 December 2026, cloud session. Latest handoff: `32`.
+- **Updated:** 18 December 2026, cloud session. Latest handoff: `33`.
 - **Lower half, one task at a time (owner's rule):** 1. closing print with Night shift folded in, 2. submission
   slip, 3. Guess the chart as an easter egg. See `13` and `14`.
 - **Item 1 live:** the closing print merged as pull request 34 (17 December) and is confirmed on the live
   site (stills in `closing-print/live/`). Cloud sessions can reach the live site from the
   "R-H-F-Waseem.github.io" environment. Stills in `closing-print/`. See `15` to `18`.
-- **Item 2 waits for the owner's verdict (`32`):** the type-on, tear-to-send slip on branch `claude/submission-slip`
-  (no pull request). The owner's gesture is an accountant ripping a sheet off a pad: grab a corner or edge, drag it
-  across, the paper folds toward you and flips as it goes. `32` builds that as a fold carried by the hand that cannot
-  pass the tear front, with the tear running just ahead of it; pulls away from the stub keep the cone from `29`/`30`.
-  Try-it page updated. Not yet felt by a hand. Tests there need the slip branch checked out.
+- **Item 2 waits for the owner's verdict (`33`):** the type-on, tear-to-send slip on branch `claude/submission-slip`
+  (no pull request). The owner's gesture is an accountant ripping a sheet off a pad: drag a corner or edge across, the
+  paper folds toward you. The owner likes the feel of `32` ("really, really like the tactileness") and asked for the
+  ripping to line up with the crease. `33`: the crease always starts at the tear front and the flap's lean carries
+  the hand. Try-it page updated. Not yet felt by a hand. Tests there need the slip branch checked out.
   Queued after item 2: tear a ticker off and hang it at the window's edge (owner's idea, `16`).
 - **Live, pull requests 30 to 32 (merged 17 December):** both ribbons shrink to one row with the scroll: the headlines slide down, the quote tape pins its last row (markets). The one-line quote bar is gone. See `10` and `12`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
