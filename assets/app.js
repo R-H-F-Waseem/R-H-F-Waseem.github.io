@@ -2706,7 +2706,7 @@
     // past its own strength (each a little different, so the tear runs raggedly). Torn free, the sheet hangs
     // from the hand, swings under its weight, and when let go keeps its throw, tumbles and leaves the page.
     const perf = $('.slip-perf', slipEl), cvs = $('.slip-fibres', slipEl), g2 = cvs.getContext('2d');
-    const N = 32, G = 1500, KP = 520, CP = 32, KF = 850, CF = 14;
+    const N = 32, G = 1500, KP = 520, CP = 32, KF = 850, CF = 4; // light hole damping: heavier damping made the stiff line unstable
     const paperTune = () => paper.tune;
     let W = 0, H = 0, I = 1, strength = [], broken = [], seed = [];
     let st = null;          // { C:[x,y], V:[x,y], th, om, free, held, g:[x,y], p:[x,y], el }
@@ -2894,6 +2894,9 @@
       }
       s.V[0] += F[0] * dt; s.V[1] += F[1] * dt; s.om += (F[2] / I) * dt;
       if (!s.free) { s.V[0] *= 0.985; s.V[1] *= 0.985; s.om *= 0.97; } // paper is light: the air takes a lot
+      // A guard, never reached in normal use: no hiccup (a slow frame, a stray event) can throw the paper about.
+      const sp = Math.hypot(s.V[0], s.V[1]); if (sp > 4000) { s.V[0] *= 4000 / sp; s.V[1] *= 4000 / sp; }
+      if (Math.abs(s.om) > 30) s.om = Math.sign(s.om) * 30;
       s.C[0] += s.V[0] * dt; s.C[1] += s.V[1] * dt; s.th += s.om * dt;
       return strain;
     }
@@ -2917,7 +2920,7 @@
         const dt = Math.min(0.05, (now - last) / 1000); last = now;
         breaksThisFrame = 0;
         let strain = null;
-        const n = Math.ceil(dt / (1 / 480)); // small steps: the intact line is stiff
+        const n = Math.ceil(dt / (1 / 720)); // small steps: the intact line is stiff
         for (let k = 0; k < n; k++) strain = step(dt / n) || strain;
         paint(strain);
         if (st.free && !st.held && gone()) { finishFlight(); return; }
