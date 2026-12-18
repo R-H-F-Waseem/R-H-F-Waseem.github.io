@@ -47,7 +47,9 @@ private projects, no keys or secrets, no personal details.
 - Mouse, touch and keyboard all work.
 - Mockups first. Nothing touches the real pages until the owner approves a direction, and
   nothing is merged unless the owner asks, each time.
-- No model names or IDs in commits, pull requests or files.
+- No model names or IDs in commits, pull requests or files. That includes co-author lines: write
+  `Co-Authored-By: Claude <noreply@anthropic.com>`, never a model name. Older commits keep theirs; the owner
+  chose not to rewrite history (18 December 2026).
 
 ## Where things stand
 
