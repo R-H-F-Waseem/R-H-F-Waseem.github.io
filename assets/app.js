@@ -2896,6 +2896,9 @@
         if (left === 0) detach();
       } else {
         F[0] -= 1.1 * s.V[0]; F[1] -= 1.1 * s.V[1]; F[2] -= 2.5 * I * s.om;
+        // In the hand the slip is pinched, not pinned: it swings, but the grip keeps it from flopping right over
+        // (held by its bottom edge it would otherwise hang upside down).
+        if (s.held) F[2] -= I * (14 * Math.sin(s.th) + 1.5 * s.om);
         if (!s.held) F[2] += Math.sin(performance.now() / 140 + (s.g ? s.g[0] : 0)) * 0.0009 * I * Math.hypot(s.V[0], s.V[1]); // flutter
       }
       s.V[0] += F[0] * dt; s.V[1] += F[1] * dt; s.om += (F[2] / I) * dt;
@@ -2933,9 +2936,11 @@
             cone.step(dt / n, st.held, st.hand, st.ok);
             if (cone.k >= N) {
               // The last hole went: the sheet leaves the cone and becomes the free, rigid slip in the hand.
-              const gp = cone.grip();
-              st.th = gp.th; const r = rot(st.th, st.g[0] - W / 2, st.g[1] - H / 2);
-              st.C = [gp.p[0] - r[0], gp.p[1] - r[1]]; st.V = [st.hv[0], st.hv[1]]; st.om = 0;
+              const gp = cone.grip(), folded = cone.folded;
+              st.th = folded || !isFinite(gp.th) ? 0 : Math.max(-0.6, Math.min(0.6, gp.th));
+              const r = rot(st.th, st.g[0] - W / 2, st.g[1] - H / 2), at0 = st.held && st.hand ? st.hand : gp.p;
+              st.C = [at0[0] - r[0], at0[1] - r[1]]; st.om = 0;
+              const hv = Math.hypot(st.hv[0], st.hv[1]) || 1, cap = Math.min(1, 1800 / hv); st.V = [st.hv[0] * cap, st.hv[1] * cap];
               paper.freeze(st);
               st.cone = false; detach();
             }
@@ -3025,7 +3030,7 @@
       const M = 17, DB = Math.PI / (M - 1), D0 = 2 * Math.sin(DB / 2), C2 = 2 * Math.cos(DB), CD = Math.cos(DB), SD = Math.sin(DB);
       const FCAM = 1400;            // camera distance: how much a lift toward the viewer shows
       const BEND = 3e-6;          // bending compliance: lower is stiffer (card), higher is floppier (silk)
-      const HANDC = 0.01, DAMP = 30, PINCH = 10, PACE = 6, HOLD = 9, RISE = 0.5, ZCAP = 115, GIVE = 2.6, PEEL = 12, ROLL = 24, CROSS = 1, OVER = 2.75, LEAN0 = 1.62, LEANPULL = 26, FLAT = 0.6;
+      const HANDC = 0.01, DAMP = 30, PINCH = 10, PACE = 6, HOLD = 9, RISE = 0.5, ZCAP = 115, GIVE = 2.6, PEEL = 12, ROLL = 24, CROSS = 1, OVER = 2.75, LEANPULL = 26, FLAT = 0.6, STEP = 7, FIRSTX = 12;
       const c = new Float64Array(M * 3), v = new Float64Array(M * 3), x = new Float64Array(M * 3), bw = new Float64Array(M), zc = new Float64Array(M);
       const c2 = new Float64Array(M * 3), v2 = new Float64Array(M * 3);
       let end = 1, k = 0, ax = 0, a = -1, L = 100, bg = 1, gj = 0, gu = 0, g = [0, 0];
@@ -3097,14 +3102,15 @@
           if (D > 3) {
             const nx = dx / D, ny = dy / D;
             // Across means toward the part still attached. Anything else is a pull away, and the cone handles it.
-            if (a * nx < -0.08 && k < N) {
+            // It must go clearly along the line, and not away from the stub: a pull down off the bottom edge is not across.
+            if (a * nx < (folding ? -0.18 : -0.3) && ny > (folding ? -0.62 : -0.45) && k < N) {
               want = 1;
               const tg = (g[0] - ax) * nx + g[1] * ny, an = tg - D; // the grip past the crease, and where it must land
               if (tg > 3) {
                 if (an <= leanAt(tg, OVER)) { phiWant = OVER; short2 = leanAt(tg, OVER) - an; }
                 else { let lo = 0, hi = OVER; for (let q = 0; q < 22; q++) { const md = (lo + hi) / 2; if (leanAt(tg, md) > an) lo = md; else hi = md; } phiWant = (lo + hi) / 2; }
               } else short2 = D;            // the grip is not past the crease yet: nothing can fold until a hole goes
-              const e2 = fon < 0.5 ? 1 : 1 - Math.exp(-h / 0.045);
+              const e2 = fon < 0.5 ? 1 : 1 - Math.exp(-h / 0.018);
               let mx = fnx + (nx - fnx) * e2, my = fny + (ny - fny) * e2; const mm = Math.hypot(mx, my) || 1; fnx = mx / mm; fny = my / mm;
             }
           }
@@ -3112,15 +3118,20 @@
         folding = want > 0;
         if (folding) {
           fon = 1; fpy = 0;
-          fpx += (ax - fpx) * (fphi < 0.02 ? 1 : 1 - Math.exp(-h / 0.03));   // the crease starts at the tear front
-          fphi += (phiWant - fphi) * (1 - Math.exp(-h / 0.035));
-          fshort += (short2 - fshort) * (1 - Math.exp(-h / 0.02));
+          fpx += (ax - fpx) * (fphi < 0.02 ? 1 : 1 - Math.exp(-h / 0.014));   // the crease starts at the tear front
+          fphi += (phiWant - fphi) * (1 - Math.exp(-h / 0.014));
+          fshort += (short2 - fshort) * (1 - Math.exp(-h / 0.008));
         } else {
           // Let go, or no longer pulled across: the flap lies back down.
           fphi *= Math.exp(-h / 0.06); fshort *= Math.exp(-h / 0.02);
           if (fphi < 0.01) { fphi = 0; fon = 0; }
         }
-        fover = fshort + Math.max(0, fphi - LEAN0) * LEANPULL;
+        // What pulls on the front hole: the pointer having gone past it along the line, counted only as far as the
+        // flap has really been lifted (or the hand is really ahead of the paper). So wherever the slip is held, by
+        // the corner or right beside the line, the tear keeps pace with the hand. Drawn right over and still short,
+        // or leaned almost flat, it peels as well.
+        const along = held && hand && folding ? a * (hand[0] - ax) : 0, lifted = Math.min(1, (k === 0 ? Math.max(0, fphi - 0.5) / 0.6 : fphi / 0.9) + fshort / 10); // the first hole wants the flap properly up
+        fover = Math.max(lifted * Math.max(0, along - (k === 0 ? FIRSTX : 0)) * (HOLD / STEP), 0.6 * fshort, Math.max(0, fphi - 2.3) * LEANPULL);
         if (fon) { pos(g[0], g[1], o3); gz += (o3[2] - gz) * (1 - Math.exp(-h / 0.05)); } else gz = 0;
       }
       // The tip moves (a hole went, or the tear starts from the other end): describe the same surface, and
@@ -3309,7 +3320,7 @@
           if (k > 0 && N - k <= N / 4) load = Math.max(load, HOLD * 1.2 * Math.min(1, lift / 0.3));
           // Tension follows the hand: it builds only as the hand travels, and eases as soon as the paper can reach again.
           const ds = ph ? Math.hypot(hand[0] - ph[0], hand[1] - ph[1]) : 0; ph = [hand[0], hand[1]];
-          if (load > T) T += (load - T) * (1 - Math.exp(-ds / (folding ? 2.5 : PACE))); else T = load + (T - load) * Math.exp(-h / 0.03);
+          if (load > T) T += (load - T) * (1 - Math.exp(-ds / (folding ? 0.8 : PACE))); else T = load + (T - load) * Math.exp(-h / 0.03);
           if (ok && k < N) {
             const idx = end > 0 ? N - 1 - k : k, left = N - k;
             const need = HOLD * (strength[idx] / 6.5) * (k === 0 ? 2.2 : 0.45 + 0.55 * left / N);
@@ -3342,7 +3353,7 @@
         let th = f1 - f0; while (th > Math.PI) th -= 2 * Math.PI; while (th < -Math.PI) th += 2 * Math.PI;
         return { p, th };
       }
-      return { grab, step, pos, strain, grip, still: still2, flat, FCAM, get k() { return k; }, get T() { return T; }, get lift() { return lift; }, get lag() { return lag; }, get end() { return end; } };
+      return { grab, step, pos, strain, grip, still: still2, flat, FCAM, get k() { return k; }, get T() { return T; }, get lift() { return lift; }, get lag() { return lag; }, get end() { return end; }, get folded() { return fon > 0 && fphi > 0.3; } };
     })();
 
 
@@ -3561,7 +3572,7 @@
           len = maxL * (0.25 + 0.75 * engage);
           const dx = s.g[0] - Wm / 2, dy = s.g[1] - Hm / 2, m = Math.hypot(dx, dy) || 1;
           dir = [dx / m, dy / m];
-          thetaT = Math.max(0.05, (2.3 - TUNE.stiff * 1.85) * Math.max(0.2, engage));
+          thetaT = Math.min(0.95, Math.max(0.05, (2.3 - TUNE.stiff * 1.85) * Math.max(0.2, engage)));
         } else if (s.free) {
           const sp = Math.hypot(s.V[0], s.V[1]);
           engage = Math.min(0.6, sp / 1500);
@@ -3694,6 +3705,7 @@
         begin(p.e, e);
       }
       if (!st || !st.held) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { letGo(e); return; } // let go somewhere the page did not hear it
       const rest = restCorner();
       // The physics follows the hand itself; keeping the rolled corner under the pointer is done in the drawing,
       // so it can never feed back into the motion.
@@ -3713,6 +3725,8 @@
     };
     window.addEventListener('pointerup', letGo);
     window.addEventListener('pointercancel', letGo);
+    form.addEventListener('lostpointercapture', (e) => { if (st && st.held && e.pointerType !== 'mouse') letGo(e); });
+    window.addEventListener('blur', () => { if (st && st.held) letGo({ pointerId: -1 }); });
 
     // ── Keyboard: Enter (Ctrl/Cmd+Enter in the message) or the focus-only control tears it for you ──
     $('#cf-message').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : btn.click(); } });
