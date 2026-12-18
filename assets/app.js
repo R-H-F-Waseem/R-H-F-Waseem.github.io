@@ -2806,7 +2806,16 @@
       const F = [0, G, 0]; // force x, y (mass 1, so also acceleration) and torque about the centre
       if (s.held) {
         const pg = at(s, s.g), vg = velAt(s, s.g);
-        const f = [KP * (s.p[0] - pg[0]) - CP * vg[0], KP * (s.p[1] - pg[1]) - CP * vg[1]];
+        // Just torn free, the slip catches up with a hand that ran ahead of it, over a quarter of a second and
+        // fully damped, instead of springing across like a stretched band.
+        let aim = s.p, cp = CP;
+        if (s.catchUp) {
+          const k = Math.min(1, (performance.now() - s.catchUp.t0) / 250), e = k * k * (3 - 2 * k);
+          aim = [s.catchUp.from[0] + (s.p[0] - s.catchUp.from[0]) * e, s.catchUp.from[1] + (s.p[1] - s.catchUp.from[1]) * e];
+          cp = 2 * Math.sqrt(KP);
+          if (k >= 1) s.catchUp = null;
+        }
+        const f = [KP * (aim[0] - pg[0]) - cp * vg[0], KP * (aim[1] - pg[1]) - cp * vg[1]];
         const r = rot(s.th, s.g[0] - W / 2, s.g[1] - H / 2);
         F[0] += f[0]; F[1] += f[1]; F[2] += r[0] * f[1] - r[1] * f[0];
         s.pull = f;
@@ -2935,6 +2944,7 @@
     // Torn free: the real form stays put (hidden) and a stand-in sheet carries on in the hand.
     function detach() {
       const s = st;
+      if (s.held) s.catchUp = { from: at(s, s.g), t0: performance.now() };
       if (paper.on) {
         s.free = true; s.since = performance.now();
         drawPerf(s);
@@ -3214,11 +3224,17 @@
         curl(s);
         const rc = restCorner(), g = s.g || [Wm / 2, Hm / 2];
         const cs = Math.cos(s.th), sn = Math.sin(s.th);
+        // Once torn free, slide the drawn sheet so the rolled grip point sits where the flat one is: the curled
+        // corner stays in the hand. While still attached the line wins and nothing slides. Eased, so nothing jumps.
+        const want = s.held && s.free && s.off ? s.off : [0, 0];
+        s.shift = s.shift || [0, 0];
+        s.shift[0] += (want[0] - s.shift[0]) * 0.25; s.shift[1] += (want[1] - s.shift[1]) * 0.25;
+        const shx = cs * s.shift[0] - sn * s.shift[1], shy = sn * s.shift[0] + cs * s.shift[1];
         for (let k = 0; k < n; k++) {
           roll(LOC[k * 2], LOC[k * 2 + 1], g, s.n[0], s.n[1], s.L, tmp);
           const lx = tmp[0] - Wm / 2, ly = tmp[1] - Hm / 2;
-          POS[k * 3] = rc[0] + s.C[0] + cs * lx - sn * ly;
-          POS[k * 3 + 1] = rc[1] + s.C[1] + sn * lx + cs * ly;
+          POS[k * 3] = rc[0] + s.C[0] + cs * lx - sn * ly + shx;
+          POS[k * 3 + 1] = rc[1] + s.C[1] + sn * lx + cs * ly + shy;
           POS[k * 3 + 2] = tmp[2];
         }
         for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
@@ -3269,9 +3285,10 @@
       }
       if (!st || !st.held) return;
       const rest = restCorner();
-      const o = st.off ? rot(st.th, st.off[0], st.off[1]) : [0, 0]; // aim the rolled corner, not the flat one
+      // The physics follows the hand itself; keeping the rolled corner under the pointer is done in the drawing,
+      // so it can never feed back into the motion.
       st.hand = [e.clientX - rest[0], e.clientY - rest[1]]; st.moved = performance.now();
-      st.p = [st.hand[0] + o[0], st.hand[1] + o[1]];
+      st.p = [st.hand[0], st.hand[1]];
       run();
     });
     const letGo = (e) => {
