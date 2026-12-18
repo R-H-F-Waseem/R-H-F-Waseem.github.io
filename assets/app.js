@@ -2923,11 +2923,12 @@
       const tick = (now) => {
         raf = 0;
         if (!st) return;
-        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        // The frame's own clock can read a hair earlier than the moment the loop was started: never step backwards.
+        const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now);
         breaksThisFrame = 0;
         let strain = null;
         if (st.cone) {
-          const n = Math.max(1, Math.ceil(dt * 1200));
+          const n = Math.ceil(dt * 1200);
           for (let k = 0; k < n && st.cone; k++) {
             cone.step(dt / n, st.held, st.hand, st.ok);
             if (cone.k >= N) {
@@ -3022,17 +3023,16 @@
     // past its strength the hole snaps, the tip moves on one hole, the freed paper gives, and it builds again.
     const cone = (() => {
       const M = 17, DB = Math.PI / (M - 1), D0 = 2 * Math.sin(DB / 2), C2 = 2 * Math.cos(DB), CD = Math.cos(DB), SD = Math.sin(DB);
-      const CO = Math.cos(2.7), SO = Math.sin(2.7);
       const FCAM = 1400;            // camera distance: how much a lift toward the viewer shows
       const BEND = 3e-6;          // bending compliance: lower is stiffer (card), higher is floppier (silk)
-      const HANDC = 0.01, DAMP = 30, PINCH = 10, PACE = 6, HOLD = 9, RISE = 0.5, ZCAP = 115, GIVE = 2.6, PEEL = 12, ROLL = 24, CROSS = 1.8, OVER = 2.7, FIRST = 26, LEAD = 0.9;
+      const HANDC = 0.01, DAMP = 30, PINCH = 10, PACE = 6, HOLD = 9, RISE = 0.5, ZCAP = 115, GIVE = 2.6, PEEL = 12, ROLL = 24, CROSS = 1, OVER = 2.75, LEAN0 = 1.62, LEANPULL = 26, FLAT = 0.6;
       const c = new Float64Array(M * 3), v = new Float64Array(M * 3), x = new Float64Array(M * 3), bw = new Float64Array(M), zc = new Float64Array(M);
       const c2 = new Float64Array(M * 3), v2 = new Float64Array(M * 3);
       let end = 1, k = 0, ax = 0, a = -1, L = 100, bg = 1, gj = 0, gu = 0, g = [0, 0];
       let T = 0, load = 0, lift = 0, lag = 0, lastSnap = 0, ph = null, behind = 0, sHold = -1, given = 0, turned = 0;
       // The fold, for a pull across the sheet: a line (point fp, unit normal fn toward the folded side), how far the
       // grip lies past it (ft), how strongly it is on (fon, eased), and how far it has run past the tear front (fover).
-      let fpx = 0, fpy = 0, fnx = 1, fny = 0, fon = 0, fwant = 0, fover = 0, folding = false, fD = 0;
+      let fpx = 0, fpy = 0, fnx = 1, fny = 0, fon = 0, fover = 0, folding = false, fD = 0, fphi = 0, fshort = 0, gz = 0;
       const o3 = [0, 0, 0];
       const pitch = () => W / N;
       function flat() { for (let i = 0; i < M; i++) { c[i * 3] = a * Math.cos(i * DB); c[i * 3 + 1] = Math.sin(i * DB); c[i * 3 + 2] = 0; v[i * 3] = v[i * 3 + 1] = v[i * 3 + 2] = 0; } }
@@ -3067,8 +3067,9 @@
           const t = (px - fpx) * fnx + (py - fpy) * fny;
           if (t > 0) {
             const R = ROLL, bx = px - fnx * t, by = py - fny * t, u = t / R;
-            if (u < OVER) { const sn = R * Math.sin(u); qx = bx + fnx * sn; qy = by + fny * sn; zf = R * (1 - Math.cos(u)); }
-            else { const e = t - OVER * R, sn = R * SO + CO * e; qx = bx + fnx * sn; qy = by + fny * sn; zf = R * (1 - CO) + SO * e; }
+            if (u < fphi) { const sn = R * Math.sin(u); qx = bx + fnx * sn; qy = by + fny * sn; zf = R * (1 - Math.cos(u)); }
+            else { const cf = Math.cos(fphi), sf = Math.sin(fphi), e = t - fphi * R, sn = R * sf + cf * e; qx = bx + fnx * sn; qy = by + fny * sn; zf = R * (1 - cf) + sf * e; }
+            zf *= FLAT; // drawn a little lower than it stands, so the camera's perspective does not pull it off the pointer
           }
         }
         const dx = qx - ax, r = Math.hypot(dx, qy);
@@ -3078,64 +3079,49 @@
         const m = r / (Math.hypot(out[0], out[1], out[2]) || 1);
         out[0] = ax + out[0] * m; out[1] *= m; out[2] = Math.max(0, out[2] * m) + zf;
       }
-      // A pull across the sheet. The grabbed point is carried to the pointer by folding the sheet over a line: the
-      // line square to the way the hand has gone, placed so the grip, taken round the roll, lands under the pointer.
-      // The fold may not run past the tear front: holes still intact are paper still joined to the stub. If the
-      // hand asks for that, the fold swings to pass through the front instead (the pointer gets ahead of the grip)
-      // and the distance it wanted to run past is the pull on the front hole. So the paper turns over only as far as
-      // it has been torn, and right over only when the last hole goes.
+      // A pull across the sheet. The sheet folds over a crease that always starts exactly at the tear front (holes
+      // still intact are paper still joined to the stub, so nothing before the front can lift) and runs square to
+      // the way the hand has gone. Past the crease the paper goes round a small roll and stands up, leaning toward
+      // the viewer; how far it leans is whatever puts the grabbed point under the pointer. The lean is what pulls
+      // on the front hole: the further the flap is drawn over, the harder it peels. When the hole goes, the front
+      // and the crease move on one hole together and the flap eases back a little. Only fully leaned over and still
+      // short does the pointer get ahead of the paper.
+      function leanAt(tg, phi) { const R = ROLL; return tg > R * phi ? R * Math.sin(phi) + Math.cos(phi) * (tg - R * phi) : R * Math.sin(tg / R); }
       function aimFold(held, hand, h) {
-        let want = 0;
+        let want = 0, phiWant = 0, short2 = 0;
         if (held && hand) {
-          const R = ROLL, hx = hand[0], hy = hand[1];
-          let dx = g[0] - hx, dy = g[1] - hy, D = Math.hypot(dx, dy);
+          // The pointer, taken back through the camera to the height the grip stands at, so the grip sits under it on screen.
+          const sc = FCAM / (FCAM - Math.min(gz, 0.4 * FCAM));
+          const hx = W / 2 + (hand[0] - W / 2) / sc, hy = hand[1] / sc, dx = g[0] - hx, dy = g[1] - hy, D = Math.hypot(dx, dy);
           fD = D;
-          if (D > 0.5) {
-            let nx = dx / D, ny = dy / D;
-            const place = (D2) => { // how far past the line the grip must lie to land D2 away
-              const edge = OVER * R - R * SO; // how far the grip has come when it leaves the roll
-              if (D2 >= edge) return (D2 + R * SO - CO * R * OVER) / (1 - CO);
-              let lo = 0, hi = OVER * R; for (let q = 0; q < 20; q++) { const md = (lo + hi) / 2; if (md - R * Math.sin(md / R) < D2) lo = md; else hi = md; } return (lo + hi) / 2;
-            };
-            let tg = place(D), px0 = g[0] - nx * tg, py0 = g[1] - ny * tg;
-            // The far end of the line (always still attached) must stay on the flat side: otherwise this is a pull
-            // away from the stub, not across, and the cone handles it.
-            const ex = end > 0 ? 0 : W;
-            if ((ex - px0) * nx + (0 - py0) * ny < -2) {
+          if (D > 3) {
+            const nx = dx / D, ny = dy / D;
+            // Across means toward the part still attached. Anything else is a pull away, and the cone handles it.
+            if (a * nx < -0.08 && k < N) {
               want = 1;
-              // The tear runs ahead of the fold: a lifted flap pulls on the holes in front of it, the more of it there is.
-              const tt = (ax - px0) * nx + (0 - py0) * ny + LEAD * Math.max(0, tg - 1.6 * R);
-              let ov = 0;
-              if (tt > 0 && k < N) ov = Math.min(80, tt / Math.max(0.2, Math.abs(nx)));
-              if ((ax - px0) * nx - py0 * ny > 0 && k < N) {
-                // Swing the fold to pass through the front: the grip goes as near the pointer as its distance from the front allows.
-                const lg = Math.hypot(g[0] - ax, g[1]), hd = Math.hypot(hx - ax, hy) || 1;
-                const gx2 = ax + (hx - ax) / hd * lg, gy2 = Math.max(2, (hy) / hd * lg);
-                dx = g[0] - gx2; dy = g[1] - gy2; D = Math.hypot(dx, dy);
-                if (D > 0.5) { nx = dx / D; ny = dy / D; tg = place(D); px0 = g[0] - nx * tg; py0 = g[1] - ny * tg;
-                  const t2 = (ax - px0) * nx - py0 * ny; if (t2 > 0) { px0 += nx * t2; py0 += ny * t2; } } // never past the front
-                else want = 0;
-              }
-              fover += (ov - fover) * (1 - Math.exp(-h / 0.02));
-              if (want) {
-                // The line eases to where it is wanted, so nothing jumps when the front moves on.
-                const e2 = fon < 0.02 ? 1 : 1 - Math.exp(-h / 0.055);
-                fpx += (px0 - fpx) * e2; fpy += (py0 - fpy) * e2;
-                let mx = fnx + (nx - fnx) * e2, my = fny + (ny - fny) * e2; const mm = Math.hypot(mx, my) || 1; fnx = mx / mm; fny = my / mm;
-              }
+              const tg = (g[0] - ax) * nx + g[1] * ny, an = tg - D; // the grip past the crease, and where it must land
+              if (tg > 3) {
+                if (an <= leanAt(tg, OVER)) { phiWant = OVER; short2 = leanAt(tg, OVER) - an; }
+                else { let lo = 0, hi = OVER; for (let q = 0; q < 22; q++) { const md = (lo + hi) / 2; if (leanAt(tg, md) > an) lo = md; else hi = md; } phiWant = (lo + hi) / 2; }
+              } else short2 = D;            // the grip is not past the crease yet: nothing can fold until a hole goes
+              const e2 = fon < 0.5 ? 1 : 1 - Math.exp(-h / 0.045);
+              let mx = fnx + (nx - fnx) * e2, my = fny + (ny - fny) * e2; const mm = Math.hypot(mx, my) || 1; fnx = mx / mm; fny = my / mm;
             }
           }
         }
-        if (!want) fover *= Math.exp(-h / 0.02);
         folding = want > 0;
-        if (want) fon = 1;
-        else if (fon > 0) {
-          // Let go, or no longer pulled across: the fold runs back off the grip and the sheet lies flat again.
-          fpx += fnx * 900 * h; fpy += fny * 900 * h;
-          if ((g[0] - fpx) * fnx + (g[1] - fpy) * fny < -Math.hypot(W, H)) fon = 0;
-          let far = -1e9; for (const q of [[0, 0], [W, 0], [0, H], [W, H]]) far = Math.max(far, (q[0] - fpx) * fnx + (q[1] - fpy) * fny);
-          if (far <= 0) fon = 0;
+        if (folding) {
+          fon = 1; fpy = 0;
+          fpx += (ax - fpx) * (fphi < 0.02 ? 1 : 1 - Math.exp(-h / 0.03));   // the crease starts at the tear front
+          fphi += (phiWant - fphi) * (1 - Math.exp(-h / 0.035));
+          fshort += (short2 - fshort) * (1 - Math.exp(-h / 0.02));
+        } else {
+          // Let go, or no longer pulled across: the flap lies back down.
+          fphi *= Math.exp(-h / 0.06); fshort *= Math.exp(-h / 0.02);
+          if (fphi < 0.01) { fphi = 0; fon = 0; }
         }
+        fover = fshort + Math.max(0, fphi - LEAN0) * LEANPULL;
+        if (fon) { pos(g[0], g[1], o3); gz += (o3[2] - gz) * (1 - Math.exp(-h / 0.05)); } else gz = 0;
       }
       // The tip moves (a hole went, or the tear starts from the other end): describe the same surface, and
       // its motion, as a cone around the new tip.
@@ -3177,7 +3163,7 @@
           e1 = tq + 1.3 * (g[0] - W / 2) / (W / 2) >= 0 ? 1 : -1;
         }
         if (live && e1 === end && k1 === k) { setGrip(); return; }
-        end = e1; k = k1; tip(); flat(); weights(); setGrip(); T = 0; load = 0; lag = 0; fon = 0; fover = 0; folding = false;
+        end = e1; k = k1; tip(); flat(); weights(); setGrip(); T = 0; load = 0; lag = 0; fon = 0; fover = 0; folding = false; fphi = 0; fshort = 0;
       }
       // How far short the paper falls of a point on the line of sight. Too far to reach counts in full; a hand
       // that has crossed back over the sheet (peeling it across) counts for a little over half.
@@ -3318,7 +3304,7 @@
           // front hole is being peeled rather than pulled, and a perforation peels easily.
           // Folding across: the pull on the front hole is how far the fold wants to run past it. The corner has to
           // curl a little before the first hole takes any of it.
-          if (folding) { over = 0; lag = fover; load = k === 0 && fD < 16 ? 0 : CROSS * Math.max(0, fover - (k === 0 ? FIRST : 0)); if (k > 0 && N - k <= N / 4) load = Math.max(load, HOLD * 1.2); }
+          if (folding) { over = 0; lag = fover; load = CROSS * fover; if (k > 0 && N - k <= N / 4 && fphi > 0.8) load = Math.max(load, HOLD * 1.2); }
           // With most of the line gone the flap's leverage does the rest: a lifted flap keeps the last quarter tearing as the hand moves.
           if (k > 0 && N - k <= N / 4) load = Math.max(load, HOLD * 1.2 * Math.min(1, lift / 0.3));
           // Tension follows the hand: it builds only as the hand travels, and eases as soon as the paper can reach again.
