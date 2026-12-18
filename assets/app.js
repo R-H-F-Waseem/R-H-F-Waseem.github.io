@@ -3306,7 +3306,8 @@
         const dpr = c.width / r.width;
         const px = c.getContext('2d').getImageData(Math.round(6 * dpr), c.height - 4, 1, 1).data;
         backRGB = [px[0] / 255 * 0.86, px[1] / 255 * 0.86, px[2] / 255 * 0.86]; // the back: same paper, in its own shade
-        SHEEN = 0.04 + 0.2 * (1 - (px[0] + px[1] + px[2]) / 765);             // dark paper shows a sheen; light paper shows shade
+        PALE = Math.max(0, Math.min(1, ((px[0] + px[1] + px[2]) / 765 - 0.35) / 0.4));
+        SHEEN = 0.2 * (1 - PALE);                                              // dark paper shows a sheen; light paper shows shade
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -3476,7 +3477,7 @@
       const LD = (() => { const v = [-0.25, -0.72, 0.64], m = Math.hypot(...v); return v.map((a) => a / m); })();
       const HV = (() => { const v = [LD[0], LD[1], LD[2] + 1], m = Math.hypot(...v); return v.map((a) => a / m); })();
       const HV0 = Math.pow(HV[2], 16);
-      let SHEEN = 0.2;
+      let SHEEN = 0.2, PALE = 0;
       const tmp = [0, 0, 0];
       function draw(s) {
         if (!on) return;
@@ -3527,7 +3528,9 @@
           let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
           const m = Math.hypot(nx, ny, nz) || 1;
           const sg = nz < 0 ? -1 : 1, dn = sg * (nx * LD[0] + ny * LD[1] + nz * LD[2]) / m, hn = Math.max(0, sg * (nx * HV[0] + ny * HV[1] + nz * HV[2]) / m);
-          L[k] = Math.max(0.5, Math.min(1.35, 1 + 1.1 * (dn - LD[2])));
+          // Dark paper brightens as it turns to the light; light paper has no headroom, so any turn away from flat shades it instead.
+          const dd = dn - LD[2];
+          L[k] = Math.max(0.5, Math.min(1.35, (1 + 1.1 * dd) * (1 - PALE) + (1 - 0.5 * Math.abs(dd)) * PALE));
           // A soft sheen where the paper turns to face the light: it is what shows a curve on a plain sheet.
           const h2 = hn * hn, h4 = h2 * h2, h8 = h4 * h4;
           SP[k] = Math.max(0, h8 * h8 - HV0) * SHEEN;
