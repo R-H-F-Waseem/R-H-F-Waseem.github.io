@@ -56,16 +56,17 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 18 December 2026, cloud session. Latest handoff: `30`.
+- **Updated:** 18 December 2026, cloud session. Latest handoff: `31`.
 - **Lower half, one task at a time (owner's rule):** 1. closing print with Night shift folded in, 2. submission
   slip, 3. Guess the chart as an easter egg. See `13` and `14`.
 - **Item 1 live:** the closing print merged as pull request 34 (17 December) and is confirmed on the live
   site (stills in `closing-print/live/`). Cloud sessions can reach the live site from the
   "R-H-F-Waseem.github.io" environment. Stills in `closing-print/`. See `15` to `18`.
-- **Item 2 waits for the owner's verdict (`30`):** the type-on, tear-to-send slip on branch `claude/submission-slip`
-  (no pull request). The attached slip is one simulated cone of paper around the tear front (`29`). The owner found
-  that build stretchy and shaky; `30` makes the sheet exactly inextensible and still (measured: 0% stretch, under
-  half a pixel of shake). It may now read stiff. Try-it page updated. Tests there need the slip branch checked out.
+- **Item 2 waits for the owner's verdict (`31`):** the type-on, tear-to-send slip on branch `claude/submission-slip`
+  (no pull request). The owner's gesture is pulling a corner or edge across the sheet, wrist turning, like taking a
+  note off a pad; `29` and `30` had forbidden the paper to turn over. `31` allows it: the flap curls over part-way and
+  the perforation gives hole by hole as the hand goes. Measured: no stretch, no shake. Try-it page updated. Not yet
+  felt by a hand. Tests there need the slip branch checked out.
   Queued after item 2: tear a ticker off and hang it at the window's edge (owner's idea, `16`).
 - **Live, pull requests 30 to 32 (merged 17 December):** both ribbons shrink to one row with the scroll: the headlines slide down, the quote tape pins its last row (markets). The one-line quote bar is gone. See `10` and `12`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
