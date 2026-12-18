@@ -2898,7 +2898,7 @@
         F[0] -= 1.1 * s.V[0]; F[1] -= 1.1 * s.V[1]; F[2] -= 2.5 * I * s.om;
         // In the hand the slip is pinched, not pinned: it swings, but the grip keeps it from flopping right over
         // (held by its bottom edge it would otherwise hang upside down).
-        if (s.held) F[2] -= I * (14 * Math.sin(s.th) + 1.5 * s.om);
+        if (s.held) { let w = s.th % (2 * Math.PI); if (w > Math.PI) w -= 2 * Math.PI; else if (w < -Math.PI) w += 2 * Math.PI; F[2] -= I * (14 * w + 1.5 * s.om); }
         if (!s.held) F[2] += Math.sin(performance.now() / 140 + (s.g ? s.g[0] : 0)) * 0.0009 * I * Math.hypot(s.V[0], s.V[1]); // flutter
       }
       s.V[0] += F[0] * dt; s.V[1] += F[1] * dt; s.om += (F[2] / I) * dt;
@@ -2925,7 +2925,14 @@
       last = performance.now();
       const tick = (now) => {
         raf = 0;
-        if (!st) return;
+        if (!st) { if (paper.on) paper.hide(busy); return; }
+        try { frame(now); } catch (err) {
+          // Whatever went wrong, never leave a dead drawing over the page: put the real form back.
+          if (window.console) console.error('slip:', err);
+          paper.hide(); form.classList.remove('is-away'); form.style.transform = ''; st = null; slipEl.classList.remove('is-held');
+        }
+      };
+      const frame = (now) => {
         // The frame's own clock can read a hair earlier than the moment the loop was started: never step backwards.
         const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now);
         breaksThisFrame = 0;
@@ -2961,6 +2968,10 @@
         for (let k = 0; k < n && st; k++) strain = step(dt / n) || strain;
         if (!st) return; // reduced motion: the torn slip is simply gone
         paint(strain);
+        // A torn slip cannot stay on screen for ever. If the hand has not moved for a while (or the page missed
+        // the release), it is let go; and however it got there, a loose slip is cleared after twelve seconds.
+        if (st.free && st.held && now - Math.max(st.moved || 0, st.since || 0) > 2500) { st.held = false; slipEl.classList.remove('is-held'); }
+        if (st.free && performance.now() - st.since > 12000) { finishFlight(); return; }
         if (st.free && !st.held && gone()) { finishFlight(); return; }
         // An attached sheet at rest stops the loop; nothing runs while nothing moves.
         if (!st.free && !st.held && Math.abs(st.om) < 0.002 && Math.hypot(st.V[0], st.V[1]) < 0.5 && (st.L || 0) < 0.5 && Math.abs(st.Lv || 0) < 1) {
@@ -3791,6 +3802,8 @@
     }
     slipEl.addEventListener('animationend', (e) => { if (e.animationName === 'slip-print') slipEl.classList.remove('is-printing'); });
     window.addEventListener('resize', () => { if (!st) { restPage = null; measure(); drawPerf(null); } });
+    // Last line of defence: a drawn sheet with no animation behind it is either restarted or taken down.
+    setInterval(() => { if (paper.on && !raf) { if (st) run(); else paper.hide(busy); } }, 1000);
     measure(); fresh();
   })();
 
