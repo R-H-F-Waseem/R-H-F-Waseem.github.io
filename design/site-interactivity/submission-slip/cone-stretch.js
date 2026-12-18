@@ -8,7 +8,7 @@ const [name, grab, dir, stepsS, unf] = process.argv.slice(2);
   await page.route('https://formspree.io/**', async (r) => { await new Promise((z) => setTimeout(z, 1500)); r.fulfill({ status: 200, body: '{}' }); });
   await page.route('**/assets/app.js*', async (r) => {
     let body = fs.readFileSync(__dirname + '/../../../assets/app.js', 'utf8');
-    body = body.replace("return { grab, step, pos, strain, grip,", "window.__cone = { get s() { return { k, T, lift, lag, c: Array.from(c), gp: grip().p, DB, pos: (x, y) => { const o = [0, 0, 0]; pos(x, y, o); return o; }, W, H, F: FCAM }; } };\n      return { grab, step, pos, strain, grip,");
+    body = body.replace("return { grab, step, pos, strain, grip,", "window.__cone = { get s() { return { k, T, lift, lag, c: Array.from(c), gp: grip().p.concat([fpx, fpy]), DB, pos: (x, y) => { const o = [0, 0, 0]; pos(x, y, o); return o; }, W, H, F: FCAM }; } };\n      return { grab, step, pos, strain, grip,");
     r.fulfill({ body, contentType: 'application/javascript' });
   });
   await page.goto('http://localhost:8765/index.html#contact'); await page.waitForTimeout(800);
@@ -41,7 +41,7 @@ const [name, grab, dir, stepsS, unf] = process.argv.slice(2);
     if (!m) { if (i > 12) done = done || i; continue; }
     worst.ang = Math.max(worst.ang, m.ang); worst.true3d = Math.max(worst.true3d, m.t3); worst.screen = Math.max(worst.screen, m.sc); worst.waves = Math.max(worst.waves, m.waves); if (i > 3) worst.lagpx = Math.max(worst.lagpx, m.lagpx);
   }
-  let jit = 0, pg = null; await page.waitForTimeout(250); for (let q = 0; q < 30; q++) { const g = await page.evaluate(() => { const s = window.__cone.s; return s.k >= 32 ? null : s.gp.concat(s.c[20], s.c[32], s.c[44]); }); if (g && pg) jit = Math.max(jit, Math.hypot(g[0] - pg[0], g[1] - pg[1]), 300 * Math.abs(g[2] - pg[2]), 300 * Math.abs(g[3] - pg[3]), 300 * Math.abs(g[4] - pg[4])); pg = g; await page.waitForTimeout(16); }
+  let jit = 0, pg = null; await page.waitForTimeout(250); for (let q = 0; q < 30; q++) { const g = await page.evaluate(() => { const s = window.__cone.s; return s.k >= 32 ? null : s.gp.concat(s.c[20], s.c[32], s.c[44]); }); if (g && pg) jit = Math.max(jit, Math.hypot(g[0] - pg[0], g[1] - pg[1]), Math.hypot(g[2] - pg[2], g[3] - pg[3]), 300 * Math.abs(g[4] - pg[4]), 300 * Math.abs(g[5] - pg[5]), 300 * Math.abs(g[6] - pg[6])); pg = g; await page.waitForTimeout(16); }
   await page.mouse.up();
   console.log('held still, moves', jit.toFixed(2), 'px/frame |',name.padEnd(18), 'ruling spacing off by', (worst.ang * 100).toFixed(0) + '%', '| sheet stretched (3D)', (worst.true3d * 100).toFixed(0) + '%', '| grows on screen', (worst.screen * 100).toFixed(0) + '%', '| waves', worst.waves, '| pointer ahead', Math.round(worst.lagpx), 'px | free at', done || '-', '| errs', errs.length);
   await b.close();

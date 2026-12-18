@@ -10,7 +10,7 @@ const [name, grab, dir, stepsS, everyS, theme] = process.argv.slice(2);
   await page.route('https://formspree.io/**', async (r) => { await new Promise((z) => setTimeout(z, 1500)); r.fulfill({ status: 200, body: '{}' }); });
   await page.route('**/assets/app.js*', async (r) => {
     let body = fs.readFileSync(__dirname + '/../../../assets/app.js', 'utf8');
-    body = body.replace("return { grab, step, pos, strain, grip,", "window.__cone = { get s() { return { k, T, lift, lag, L, bg, end, gp: grip().p, z: Array.from(c).filter((_, i) => i % 3 === 2).map((q) => +q.toFixed(3)) }; } };\n      return { grab, step, pos, strain, grip,");
+    body = body.replace("return { grab, step, pos, strain, grip,", "window.__cone = { get s() { return { k, T, lift, lag, L, bg, end, fold: fover, fPhi: fon, ax, gp: grip().p, z: [] }; } };\n      return { grab, step, pos, strain, grip,");
     r.fulfill({ body, contentType: 'application/javascript' });
   });
   await page.goto('http://localhost:8765/index.html#contact'); await page.waitForTimeout(800);
@@ -29,7 +29,7 @@ const [name, grab, dir, stepsS, everyS, theme] = process.argv.slice(2);
     await page.mouse.move(x + dx * i, y + dy * i); await page.waitForTimeout(8);
     const s = await page.evaluate(() => window.__cone && window.__cone.s);
     const torn = +(await page.evaluate(() => document.querySelector('.slip-perf').dataset.torn));
-    log.push({ i, torn, k: s.k, T: +s.T.toFixed(2), lift: +s.lift.toFixed(3), lag: +s.lag.toFixed(1), gx: Math.round(s.gp[0] + f.x - x - dx * i), gy: Math.round(s.gp[1] + f.y - y - dy * i) });
+    log.push({ i, torn, f: +s.fold.toFixed(2), phi: +s.fPhi.toFixed(2), bgv: +s.bg.toFixed(2), k: s.k, T: +s.T.toFixed(2), lift: +s.lift.toFixed(3), lag: +s.lag.toFixed(1), gx: Math.round(s.gp[0] + f.x - x - dx * i), gy: Math.round(s.gp[1] + f.y - y - dy * i) });
     if (every && i % every === 0) await page.screenshot({ path: `${__dirname}/out/${name}-${String(shot++).padStart(2, '0')}.png`, clip });
     if (torn >= 32 && !log.done) { log.done = i; }
   }
@@ -37,7 +37,8 @@ const [name, grab, dir, stepsS, everyS, theme] = process.argv.slice(2);
   if (every) await page.screenshot({ path: `${__dirname}/out/${name}-${String(shot++).padStart(2, '0')}.png`, clip });
   await page.mouse.up();
   const first = log.find((r) => r.k > 0);
-  console.log(name, '| first snap at step', first ? first.i : '-', '| free at', log.done || '-', '| max lift pre-snap', Math.max(...log.filter((r) => r.k === 0).map((r) => r.lift)).toFixed(2), '| max lag', Math.max(...log.map((r) => r.lag)), '| errors', errs.length ? errs.slice(0, 3) : 0);
-  console.log(log.filter((r, i) => i % Math.max(1, Math.round(steps / 26)) === 0).map((r) => `${r.i}:k${r.k} T${r.T} lift${r.lift} lag${r.lag} d(${r.gx},${r.gy})`).join('\n'));
+  let jump = 0; for (let q = 6; q < log.length; q++) if (log[q].k < 32 && log[q-1].k < 32) jump = Math.max(jump, Math.hypot(log[q].gx - log[q-1].gx, log[q].gy - log[q-1].gy));
+  console.log(name, '| first snap at step', first ? first.i : '-', '| free at', log.done || '-', '| max lift pre-snap', Math.max(...log.filter((r) => r.k === 0).map((r) => r.lift)).toFixed(2), '| biggest lurch per step', Math.round(jump), 'px | max lag', Math.max(...log.map((r) => r.lag)), '| errors', errs.length ? errs.slice(0, 3) : 0);
+  console.log(log.filter((r, i) => i % Math.max(1, Math.round(steps / 26)) === 0).map((r) => `${r.i}:k${r.k} over${r.f} on${r.phi} T${r.T} lift${r.lift} lag${r.lag} d(${r.gx},${r.gy})`).join('\n'));
   await b.close();
 })();
