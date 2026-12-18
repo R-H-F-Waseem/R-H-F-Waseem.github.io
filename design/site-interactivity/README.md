@@ -56,16 +56,16 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 18 December 2026, cloud session. Latest handoff: `35`.
+- **Updated:** 18 December 2026, cloud session. Latest handoff: `36`.
 - **Lower half, one task at a time (owner's rule):** 1. closing print with Night shift folded in, 2. submission
   slip, 3. Guess the chart as an easter egg. See `13` and `14`.
 - **Item 1 live:** the closing print merged as pull request 34 (17 December) and is confirmed on the live
   site (stills in `closing-print/live/`). Cloud sessions can reach the live site from the
   "R-H-F-Waseem.github.io" environment. Stills in `closing-print/`. See `15` to `18`.
-- **Item 2 has an open freeze (`35`):** the type-on, tear-to-send slip on branch `claude/submission-slip` (no pull
-  request, commit 9f8e702). The owner likes the fold toward the viewer and the crease at the tear front (`32`, `33`),
-  but the slip still freezes in their browser after `34`; not reproduced, not fixed. The owner doubts the cloud is the
-  place for this, and `35` agrees: best picked up by the local session, which can see the real browser. Start there.
+- **Item 2 has an open freeze (`35`, `36`):** the type-on, tear-to-send slip on branch `claude/submission-slip` (no pull
+  request). The owner likes the fold toward the viewer and the crease at the tear front (`32`, `33`), but a torn slip
+  stuck on screen upside down in their browser. Not reproduced. `36` adds guards so it cannot stay stuck (idle slip let
+  go, error catch, watchdog); the cause is still unknown. If it recurs, continue locally as `35` says.
   Queued after item 2: tear a ticker off and hang it at the window's edge (owner's idea, `16`).
 - **Live, pull requests 30 to 32 (merged 17 December):** both ribbons shrink to one row with the scroll: the headlines slide down, the quote tape pins its last row (markets). The one-line quote bar is gone. See `10` and `12`.
   The rewind branch now needs `main` merged in; expect a small overlap in `renderNews`/`syncMini`.
