@@ -3022,13 +3022,13 @@
     // past its strength the hole snaps, the tip moves on one hole, the freed paper gives, and it builds again.
     const cone = (() => {
       const M = 17, DB = Math.PI / (M - 1), D0 = 2 * Math.sin(DB / 2), C2 = 2 * Math.cos(DB), CD = Math.cos(DB), SD = Math.sin(DB);
-      const FCAM = 1000;            // camera distance: how much a lift toward the viewer shows
-      const BEND = 2e-7;          // bending compliance: lower is stiffer (card), higher is floppier (silk)
-      const HANDC = 0.08, DAMP = 30, PINCH = 10, PACE = 6, HOLD = 9, LEVEL = 4e-5, RISE = 0.5, ZCAP = 115, SQUEEZE = 0.92, GIVE = 2.6;
+      const FCAM = 1400;            // camera distance: how much a lift toward the viewer shows
+      const BEND = 3e-6;          // bending compliance: lower is stiffer (card), higher is floppier (silk)
+      const HANDC = 0.01, DAMP = 30, PINCH = 10, PACE = 6, HOLD = 9, RISE = 0.5, ZCAP = 115, GIVE = 2.6, PEEL = 12, TURN = 1.2;
       const c = new Float64Array(M * 3), v = new Float64Array(M * 3), x = new Float64Array(M * 3), bw = new Float64Array(M), zc = new Float64Array(M);
       const c2 = new Float64Array(M * 3), v2 = new Float64Array(M * 3);
       let end = 1, k = 0, ax = 0, a = -1, L = 100, bg = 1, gj = 0, gu = 0, g = [0, 0];
-      let T = 0, load = 0, lift = 0, lag = 0, lastSnap = 0, ph = null, behind = 0, sHold = -1, given = 0;
+      let T = 0, load = 0, lift = 0, lag = 0, lastSnap = 0, ph = null, behind = 0, sHold = -1, given = 0, turned = 0;
       const o3 = [0, 0, 0];
       const pitch = () => W / N;
       function flat() { for (let i = 0; i < M; i++) { c[i * 3] = a * Math.cos(i * DB); c[i * 3 + 1] = Math.sin(i * DB); c[i * 3 + 2] = 0; v[i * 3] = v[i * 3 + 1] = v[i * 3 + 2] = 0; } }
@@ -3039,7 +3039,7 @@
         const side = cs >= 0 ? att : torn;
         return Math.min(side / Math.max(1e-4, Math.abs(cs)), H / sn);
       }
-      function weights() { for (let i = 0; i < M; i++) { const r = reach(i * DB, ax, a, k); bw[i] = Math.max(0.3, Math.min(1, r / 110)); zc[i] = Math.min(0.66, 1.3 * ZCAP / Math.max(60, r)); } }
+      function weights() { for (let i = 0; i < M; i++) { const r = reach(i * DB, ax, a, k); bw[i] = Math.max(0.3, Math.min(1, r / 110)); zc[i] = Math.min(0.75, 2.2 * ZCAP / Math.max(60, r)); } }
       function setGrip() {
         const dx = a * (g[0] - ax), dy = Math.max(0, g[1]);
         L = Math.max(36, Math.hypot(dx, dy));
@@ -3058,9 +3058,11 @@
       function pos(px, py, out) {
         const dx = px - ax, r = Math.hypot(dx, py);
         if (r < 1e-6) { out[0] = ax; out[1] = 0; out[2] = 0; return; }
-        dir(c, Math.atan2(Math.max(0, py), a * dx), out);
+        const beta = Math.atan2(Math.max(0, py), a * dx);
+        dir(c, beta, out);
         const m = r / (Math.hypot(out[0], out[1], out[2]) || 1);
-        out[0] = ax + out[0] * m; out[1] *= m; out[2] = Math.max(0, out[2] * m);
+        // A hair of height per step round the tip, so paper folded over lies on top of the paper it came from.
+        out[0] = ax + out[0] * m; out[1] *= m; out[2] = Math.max(0, out[2] * m) + 0.8 * beta;
       }
       // The tip moves (a hole went, or the tear starts from the other end): describe the same surface, and
       // its motion, as a cone around the new tip.
@@ -3141,26 +3143,16 @@
           sHold = Math.max(sLo, Math.min(sHi, sHold));
           tx = hand[0] + sHold * ux; ty = hand[1] + sHold * uy; tz = sHold * uz; has = true;
           wx = tx; wy = ty; wz = tz; // where the hand actually is, before the aim is brought within reach
-          // Paper pushed along itself can only bow so far before it would have to crumple. Past that the hand
-          // slips ahead of the grip instead (and what it is ahead by counts as pull).
-          { const rx = a * (tx - ax), rr = Math.hypot(rx, ty), th = Math.atan2(Math.max(0, ty), rx), lim = SQUEEZE * bg;
-            if (th < lim && rr > 1) { tx = ax + a * rr * Math.cos(lim); ty = rr * Math.sin(lim); } }
           // The hand never asks the paper for a place it cannot be: the aim is brought back onto what the sheet
           // can reach (its own length from the tip, no further round than it lies flat). The pull that is left
           // over is the tension, measured below; it never fights the paper, so nothing shakes.
           { let rx = a * (tx - ax), ry = ty, rz = Math.max(0, tz), rT = Math.hypot(rx, ry, rz) || 1;
             rx /= rT; ry /= rT; rz /= rT;
             if (Math.acos(Math.max(-1, Math.min(1, rx))) > bg) { const m = Math.hypot(ry, rz) || 1; rx = Math.cos(bg); ry = Math.sin(bg) * ry / m; rz = Math.sin(bg) * rz / m; }
+            // Still attached, the flap turns over only part of the way (a wrist turning as it pulls across). It goes
+            // right over only once the last hole has gone. Asking for more puts the hand ahead, which peels the front.
+            else { const lim = Math.max(0.35 * bg, bg - TURN); if (Math.acos(Math.max(-1, Math.min(1, rx))) < lim) { let m = Math.hypot(ry, rz), uy2 = m > 1e-6 ? ry / m : 0.9, uz2 = m > 1e-6 ? rz / m : 0.4; if (uz2 < 0.35) { uz2 = 0.35; uy2 = Math.sign(uy2 || 1) * Math.sqrt(1 - uz2 * uz2); } rx = Math.cos(lim); ry = Math.sin(lim) * uy2; rz = Math.sin(lim) * uz2; } }
             tx = ax + a * L * rx; ty = L * ry; tz = L * rz; }
-          const ex = Gx - tx, ey = Gy - ty, ez = Gz - tz, C = Math.hypot(ex, ey, ez);
-          if (C > 1e-6) {
-            const w1 = L * (1 - gu), w2 = L * gu, dl = -C / (w1 * w1 + w2 * w2 + HANDC / (h * h)) / C;
-            x[j] += dl * w1 * ex; x[j + 1] += dl * w1 * ey; x[j + 2] += dl * w1 * ez;
-            x[j + 3] += dl * w2 * ex; x[j + 4] += dl * w2 * ey; x[j + 5] += dl * w2 * ez;
-          }
-          // Fingers hold the paper level where they pinch it, so the sheet curves up to the hand rather than tilting like a board.
-          const lv = x[j + 5] - x[j + 2], dq = -lv / (2 + LEVEL / (h * h));
-          x[j + 5] += dq; x[j + 2] -= dq;
         }
         // Bending: each ruling wants to lie on the great circle through its neighbours (a flat sheet).
         for (let i = 1; i < M - 1; i++) {
@@ -3189,14 +3181,39 @@
           // Every ruling keeps its length, and nothing goes behind the page.
           for (let i = pinned; i < M; i++) {
             const p0 = i * 3; if (x[p0 + 2] < 0) x[p0 + 2] = 0; else if (x[p0 + 2] > zc[i]) x[p0 + 2] = zc[i]; // nor rears up at the viewer
-            if (x[p0 + 1] < 0) x[p0 + 1] = 0;                                                                   // nor flips up over the stub
-            // The face stays toward the viewer: seen from the front, the rulings keep their order round the tip,
-            // so the sheet can bow but never folds over on itself.
-            if (i > 0) {
-              const t0 = Math.atan2(x[p0 - 2], a * x[p0 - 3]), t1 = Math.atan2(x[p0 + 1], a * x[p0]);
-              if (t1 < t0 + 0.3 * DB) { const rr = Math.hypot(x[p0], x[p0 + 1]), tt = Math.min(Math.PI, t0 + 0.3 * DB); x[p0] = a * rr * Math.cos(tt); x[p0 + 1] = rr * Math.sin(tt); }
-            }
             const m = Math.hypot(x[p0], x[p0 + 1], x[p0 + 2]) || 1; x[p0] /= m; x[p0 + 1] /= m; x[p0 + 2] /= m;
+          }
+        }
+        // The hand holds the grip exactly where it aims (the aim is always within reach), and the paper between
+        // the attached edge and the hand is fitted to both ends: back from the hand, then out from the edge,
+        // a few times over. Nothing pulls against anything, so nothing shakes.
+        if (held && has) {
+          const nx = a * (tx - ax) / L * a, ny = ty / L, nz = tz / L; // unit direction of the grip from the tip
+          const j = gj * 3, k2 = j + 3;
+          for (let rep2 = 0; rep2 < 3; rep2++) {
+            // the two rulings either side of the grip, set about the aimed direction along the sheet's own run
+            let ex = x[k2] - x[j], ey = x[k2 + 1] - x[j + 1], ez = x[k2 + 2] - x[j + 2];
+            const dn = ex * nx + ey * ny + ez * nz; ex -= dn * nx; ey -= dn * ny; ez -= dn * nz;
+            let m = Math.hypot(ex, ey, ez);
+            if (m < 1e-7) { ex = -ny * a; ey = nx * a; ez = 0; m = Math.hypot(ex, ey) || 1; }
+            ex /= m; ey /= m; ez /= m;
+            const a0 = gu * DB, a1 = (1 - gu) * DB;
+            x[j] = Math.cos(a0) * nx - Math.sin(a0) * ex; x[j + 1] = Math.cos(a0) * ny - Math.sin(a0) * ey; x[j + 2] = Math.cos(a0) * nz - Math.sin(a0) * ez;
+            x[k2] = Math.cos(a1) * nx + Math.sin(a1) * ex; x[k2 + 1] = Math.cos(a1) * ny + Math.sin(a1) * ey; x[k2 + 2] = Math.cos(a1) * nz + Math.sin(a1) * ez;
+            // back from the hand toward the attached edge
+            for (let i = gj - 1; i >= pinned; i--) {
+              const p0 = i * 3, q0 = p0 + 3;
+              const d = x[p0] * x[q0] + x[p0 + 1] * x[q0 + 1] + x[p0 + 2] * x[q0 + 2];
+              let fx2 = x[p0] - d * x[q0], fy2 = x[p0 + 1] - d * x[q0 + 1], fz2 = x[p0 + 2] - d * x[q0 + 2]; const m2 = Math.hypot(fx2, fy2, fz2) || 1;
+              x[p0] = CD * x[q0] + SD * fx2 / m2; x[p0 + 1] = CD * x[q0 + 1] + SD * fy2 / m2; x[p0 + 2] = Math.max(0, CD * x[q0 + 2] + SD * fz2 / m2);
+            }
+            // and out from the attached edge to the hand
+            for (let i = pinned; i <= gj; i++) {
+              const p0 = i * 3, q0 = p0 - 3;
+              const d = x[p0] * x[q0] + x[p0 + 1] * x[q0 + 1] + x[p0 + 2] * x[q0 + 2];
+              let fx2 = x[p0] - d * x[q0], fy2 = x[p0 + 1] - d * x[q0 + 1], fz2 = x[p0 + 2] - d * x[q0 + 2]; const m2 = Math.hypot(fx2, fy2, fz2) || 1;
+              x[p0] = CD * x[q0] + SD * fx2 / m2; x[p0 + 1] = CD * x[q0 + 1] + SD * fy2 / m2; x[p0 + 2] = CD * x[q0 + 2] + SD * fz2 / m2;
+            }
           }
         }
         // Paper does not stretch, exactly: working out from the attached edge, each ruling is set at precisely its
@@ -3220,12 +3237,17 @@
           const nm = Math.hypot((1 - gu) * c[j] + gu * c[j + 3], (1 - gu) * c[j + 1] + gu * c[j + 4], lift) || 1;
           const gap = Math.hypot(ax + L * ((1 - gu) * c[j] + gu * c[j + 3]) / nm - wx, L * ((1 - gu) * c[j + 1] + gu * c[j + 4]) / nm - wy, L * lift / nm - wz);
           behind += (gap - behind) * (1 - Math.exp(-h / 0.05));
-          over = Math.max(over, 0.4 * Math.max(0, behind - 16));
+          over = Math.max(over, 0.25 * Math.max(0, behind - 40));
           // Each hole that goes lets the paper give a little: the pull already spent on it no longer counts, so
           // the next hole needs its own few pixels of pull. Ease the hand back and the count starts again.
           given = Math.min(given, over); over -= given;
           lag = over;
           load = over * (1 + 1.4 * lift);
+          // Peeled across: the more of the flap has turned over toward the part still attached, the more the
+          // front hole is being peeled rather than pulled, and a perforation peels easily.
+          { const gx = (1 - gu) * c[j] + gu * c[j + 3], gy2 = (1 - gu) * c[j + 1] + gu * c[j + 4], gm = Math.hypot(gx, gy2, lift) || 1;
+            turned = Math.max(0, 1 - Math.acos(Math.max(-1, Math.min(1, a * gx / gm))) / bg);
+            if (turned > 0.08) load += HOLD * PEEL * (turned - 0.08); }
           // With most of the line gone the flap's leverage does the rest: a lifted flap keeps the last quarter tearing as the hand moves.
           if (k > 0 && N - k <= N / 4) load = Math.max(load, HOLD * 1.2 * Math.min(1, lift / 0.3));
           // Tension follows the hand: it builds only as the hand travels, and eases as soon as the paper can reach again.
@@ -3276,7 +3298,7 @@
     // above. While the slip is still attached, the drawing is the simulated cone instead. At rest (even half
     // torn) the real form comes back. Without WebGL the rigid sheet is moved by a CSS transform instead.
     const paper = (() => {
-      const COLS = 40;
+      const COLS = 64;
       // How the paper feels, 0 to 1: stiffness (silk to card), spring (calm to bouncy), reach (corner to sheet).
       const TUNE = { stiff: 0.35, spring: 0.5, reach: 0.6 };
       let cv = null, gl = null, prog = null, bufP = null, bufUV = null, bufL = null, bufS = null, bufI = null, tex = null, nIdx = 0, SP = null;
@@ -3514,7 +3536,7 @@
       const HV = (() => { const v = [LD[0], LD[1], LD[2] + 1], m = Math.hypot(...v); return v.map((a) => a / m); })();
       const HV0 = Math.pow(HV[2], 16);
       let SHEEN = 0.2, PALE = 0;
-      const tmp = [0, 0, 0];
+      const tmp = [0, 0, 0], A2 = new Float32Array(256), A3 = new Float32Array(256);
       function draw(s) {
         if (!on) return;
         const rc = restCorner(), g = s.g || [Wm / 2, Hm / 2];
@@ -3570,6 +3592,12 @@
           // A soft sheen where the paper turns to face the light: it is what shows a curve on a plain sheet.
           const h2 = hn * hn, h4 = h2 * h2, h8 = h4 * h4;
           SP[k] = Math.max(0, h8 * h8 - HV0) * SHEEN;
+        }
+        // The bend is solved on a few rulings, so its light falls in facets; two soft passes across the sheet
+        // turn them back into one smooth curve.
+        for (let pass = 0; pass < 2; pass++) for (const A of [L, SP]) {
+          for (let j = 0; j < ROWS; j++) { let prev = A[j * COLS], cur = prev; for (let i = 0; i < COLS; i++) { const k = j * COLS + i, nx2 = A[j * COLS + Math.min(COLS - 1, i + 1)], nn = A[j * COLS + Math.min(COLS - 1, i + 2)], pp = i > 1 ? A2[i - 2] : prev; cur = A[k]; A2[i] = cur; A3[i] = (pp + 2 * prev + 3 * cur + 2 * nx2 + nn) / 9; prev = cur; } for (let i = 0; i < COLS; i++) A[j * COLS + i] = A3[i]; }
+          for (let i = 0; i < COLS; i++) { let prev = A[i]; for (let j = 0; j < ROWS; j++) { const k = j * COLS + i, cur = A[k], nx2 = A[Math.min(ROWS - 1, j + 1) * COLS + i]; A[k] = (prev + 2 * cur + nx2) / 4; prev = cur; } }
         }
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(prog);
