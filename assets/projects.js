@@ -466,6 +466,7 @@ plt.scatter(GGapData["ggi"], GGapData["MGGap"])
 const coverage = {
   SYK: {
     group: 'stryker',
+    sector: 'XLV',
     role: 'My coverage',
     read: 'A quality compounder priced for near-perfect execution. My plan in the white paper: wait for a pullback toward my advanced DCF value before building a position.',
     anchor: { price: 282.47, label: 'my DCF value' },
@@ -479,12 +480,13 @@ const coverage = {
       { label: 'Read the white paper', open: 'syk-swot', tab: 2 }
     ]
   },
-  JNJ: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
-  ABT: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
-  BSX: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
-  EW: { group: 'stryker', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  JNJ: { group: 'stryker', sector: 'XLV', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  ABT: { group: 'stryker', sector: 'XLV', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  BSX: { group: 'stryker', sector: 'XLV', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
+  EW: { group: 'stryker', sector: 'XLV', role: 'Stryker peer', read: 'One of the four peers in my Stryker WACC comparison.', links: [{ label: 'See the peer set', open: 'syk-dcf', tab: 1 }] },
   PYPL: {
     group: 'traded',
+    sector: 'XLF',
     role: 'Traded, simulated book',
     read: 'Swing trade on a double bottom and a falling-wedge breakout after an earnings overreaction. Bought at $40.20 and $38.69; sold half at $47.28 and the rest at $50.80.',
     anchor: { price: 50.80, label: 'my final exit' },
@@ -497,8 +499,29 @@ const coverage = {
   },
   UBER: {
     group: 'traded',
+    sector: 'XLI',
     role: 'Traded, simulated book',
     read: 'My cautionary trade: entered without properly charting the setup, then averaged down six times. About 5% net, with $200K tied up that could have worked elsewhere.',
     links: [{ label: 'Read the post-mortem', open: 'portfolio-report', tab: 2 }]
+  }
+};
+
+// The S&P 500's eleven sectors, each priced through its State Street sector fund. The weights are typed in,
+// not fed: they drift by a few tenths a month, so refresh them (and the date) now and then.
+const sectors = {
+  asOf: '2026-12-29',
+  source: 'State Street, SPY fund',
+  items: {
+    XLK: { name: 'Technology', weight: 35.13 },
+    XLF: { name: 'Financials', weight: 12.34 },
+    XLV: { name: 'Health Care', weight: 10.34 },
+    XLY: { name: 'Consumer Discretionary', short: 'Discretionary', weight: 9.75 },
+    XLC: { name: 'Communication Services', short: 'Communication', weight: 9.46 },
+    XLI: { name: 'Industrials', weight: 8.41 },
+    XLP: { name: 'Consumer Staples', short: 'Staples', weight: 5.13 },
+    XLE: { name: 'Energy', weight: 3.68 },
+    XLU: { name: 'Utilities', weight: 2.14 },
+    XLRE: { name: 'Real Estate', weight: 1.93 },
+    XLB: { name: 'Materials', weight: 1.69 }
   }
 };

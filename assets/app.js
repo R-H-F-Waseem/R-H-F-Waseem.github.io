@@ -1334,7 +1334,7 @@
     const chg = q ? (q.kind === 'yield' ? (q.change >= 0 ? '+' : '−') + Math.abs(q.change * 100).toFixed(1) + ' bp' : pctTxt(pct)) : '';
     const label = [sym, q && q.label !== q.symbol ? q.label : '', q ? fmtPx(q, q.price) + ', ' + chg + ' today' : 'no price right now',
       q && q.ext ? (q.ext.session === 'post' ? 'after hours ' : 'pre-market ') + fmtNum(q.ext.price, 2) : '', thesis].filter(Boolean).join(', ') + '. Open the day chart.';
-    return { heat, chg, px: q ? fmtPx(q, q.price) : '—', thesis, label, read: !!c };
+    return { heat, chg, px: q ? fmtPx(q, q.price) : '—', thesis, label, read: !!c, sector: sectorMap.line(sym) };
   }
   function boardTile(sym) {
     const t = tileState(sym);
@@ -1342,6 +1342,7 @@
       <span class="tile-top"><span class="tile-sym">${esc(sym)}</span><span class="tile-chg">${esc(t.chg)}</span></span>
       <span class="tile-px">${esc(t.px)}</span>
       ${t.thesis ? `<span class="tile-thesis">${esc(t.thesis)}</span>` : ''}
+      ${t.read ? `<span class="tile-sector">${esc(t.sector)}</span>` : ''}
       <svg class="tile-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line/><polyline/></svg>
     </button>`;
   }
@@ -1383,12 +1384,14 @@
           setText(el.querySelector('.tile-px'), t.px);
         }
         setText(el.querySelector('.tile-thesis'), t.thesis);
+        setText(el.querySelector('.tile-sector'), t.sector);
       });
     }
     const list = quotes();
     const meta = list.length ? '<span class="bm-scale">Day change, full colour at ±' + HEAT_FULL + '% · </span>' + esc(stamp(list.map((q) => q.time).sort().pop())) : 'Prices not available right now';
     const metaEl = $('#boardMeta');
     if (metaEl.innerHTML !== meta) metaEl.innerHTML = meta;
+    sectorMap.sync();
     drawSparks();
   }
 
@@ -1426,6 +1429,219 @@
   }
   if ('IntersectionObserver' in window) new IntersectionObserver((en) => { if (en[0].isIntersecting) loadSparks(); }).observe($('#boardBody'));
   setInterval(() => { const b = $('#boardBody').getBoundingClientRect(); if (b.bottom > 0 && b.top < window.innerHeight) loadSparks(); }, 60 * 1000);
+
+  // ───────────────────────── Sector map ─────────────────────────
+  // The S&P 500 as eleven plates, sized by weight and coloured by the day, with my names pinned where they
+  // belong. It answers one question: is Stryker down, or is all of Health Care down? Press a plate and the map
+  // stands up: each plate rises or sinks by its own move, and my names stand at theirs along its front edge.
+  // It is laid out so that the three sectors with my names are always at the front.
+  const sectorMap = (() => {
+    const el = document.createElement('div');
+    el.className = 'board-group bg-sectors';
+    const all = sectors.items, order = Object.keys(all), mine = {};
+    order.forEach((s) => { mine[s] = Object.keys(coverage).filter((c) => coverage[c].sector === s); });
+    const name = (s) => all[s].name, NAMES = { SYK: 'Stryker', JNJ: 'J&J', ABT: 'Abbott', BSX: 'Boston Scientific', EW: 'Edwards', PYPL: 'PayPal', UBER: 'Uber' };
+    const RISE = 20, TOP = 92;                          // pixels per 1%, and the most anything rises
+    const lift = (v) => (v == null ? 0 : Math.max(-TOP, Math.min(TOP, v * RISE)));
+    const heatOf = (v) => (v == null || Math.abs(v) < 0.01 ? '--heat:0%;--heat-c:var(--panel-2)' : `--heat:${Math.round(8 + Math.min(1, Math.abs(v) / HEAT_FULL) * 47)}%;--heat-c:var(--${v >= 0 ? 'up' : 'down'})`);
+    const way = (v) => (Math.abs(v) < 0.05 ? 'flat' : (v > 0 ? 'up ' : 'down ') + Math.abs(v).toFixed(2) + '%');
+    const dayText = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(sectors.asOf + 'T12:00:00Z'));
+    let data = null, sel = 'XLV', up = false, wide = 0, REST = [-14, 50];   // REST: how a standing map faces you, turn and tilt
+
+    const move = (s) => { const d = data && data[s]; return d && Number.isFinite(Number(d.pct)) && d.pct !== null ? Number(d.pct) : null; };
+    const own = (sym) => { const q = quoteFor(sym); return q && Number.isFinite(Number(q.pct)) ? Number(q.pct) : null; };
+    // One line for a stock's tile on the board above.
+    const line = (sym) => { const c = coverage[sym]; if (!data || !c || !c.sector) return ''; const v = move(c.sector); return name(c.sector) + ' ' + (v == null ? 'not priced' : pctTxt(v)); };
+
+    // What a stock's move says next to its sector's: a short tag and a sentence. A plain gap, not adjusted for beta.
+    function verdict(sym, sec) {
+      const s = own(sym), S = move(sec), n = NAMES[sym] || sym, N = name(sec);
+      if (s == null) return ['Not priced', `${n} has no price right now.`];
+      if (S == null) return ['No sector price', `${n} is ${way(s)}, but ${N} has no price right now, so there is nothing to hold it against.`];
+      const both = `${N} is ${way(S)} and ${n} is ${way(s)}. `;
+      if (Math.abs(s - S) < 0.5) return ['With the sector', both + `${n} is moving with its sector.`];
+      if (s * S < 0 || Math.abs(S) < 0.05) return ['On its own', both + `This one is ${n}, not the sector.`];
+      if (Math.abs(s) > Math.abs(S)) return S / s >= 0.5 ? ['Mostly the sector', both + 'Most of that is the sector.'] : ['Mostly its own', both + `Most of that is ${n}, not the sector.`];
+      return s < 0 ? ['Holding up better', both + `${n} is holding up better than its sector.`] : ['Lagging', both + `${n} is lagging its sector.`];
+    }
+
+    // The plan: a tree of rows and columns, each split by weight, so every plate's area is its true share.
+    const TREE = {
+      wide: ['row', 'XLK', ['col', ['row', 'XLY', 'XLC', ['col', ['row', 'XLP', 'XLE'], ['row', 'XLU', 'XLRE', 'XLB']]], ['row', 'XLF', 'XLV', 'XLI']]],
+      tall: ['col', 'XLK', ['row', 'XLY', 'XLC', 'XLP'], ['row', 'XLE', 'XLU', 'XLRE', 'XLB'], ['row', 'XLF', 'XLV', 'XLI']]
+    };
+    const weigh = (n) => (typeof n === 'string' ? all[n].weight : n.slice(1).reduce((t, k) => t + weigh(k), 0));
+    function plan(n, x, y, w, h, out) {
+      if (typeof n === 'string') { out[n] = { x, y, w, h }; return out; }
+      const sum = weigh(n);
+      n.slice(1).forEach((k) => {
+        const f = weigh(k) / sum;
+        if (n[0] === 'row') { plan(k, x, y, w * f, h, out); x += w * f; } else { plan(k, x, y, w, h * f, out); y += h * f; }
+      });
+      return out;
+    }
+
+    el.innerHTML = `
+      <div class="sec-main">
+        <div class="sec-head"><h3>S&amp;P 500 by sector</h3><button type="button" class="btn btn-sm" id="secUp" aria-pressed="false">Stand it up</button></div>
+        <div class="sec-stage"><div class="sec-map">${order.map((s) => `
+          <div class="sec" data-sec="${s}">
+            <i class="sec-base"></i>
+            <i class="sec-wall wn"></i><i class="sec-wall ww"></i><i class="sec-wall we"></i><i class="sec-wall ws"></i>
+            <button type="button" class="sec-face"><span class="sec-name">${esc(all[s].short || name(s))}</span><span class="sec-chg"></span><span class="sec-sub">${s} · ${all[s].weight.toFixed(1)}%</span></button>
+            ${mine[s].map((c) => `<i class="sec-stem" data-pin="${c}"></i><span class="sec-pin" data-pin="${c}" aria-hidden="true"><b>${c}</b><span></span></span>`).join('')}
+          </div>`).join('')}</div></div>
+        <p class="sec-foot">Size is share of the index (${esc(sectors.source)}, ${dayText}). Amber pins are names I have worked on.</p>
+      </div>
+      <div class="sec-read"><p class="sec-say" aria-live="polite"></p><div class="sec-rows"></div></div>`;
+    const stage = $('.sec-stage', el), map = $('.sec-map', el), btn = $('#secUp', el);
+    const box = {}; $$('.sec', el).forEach((b) => { box[b.dataset.sec] = b; });
+
+    // Where everything sits. Flat, the pins are tucked inside their plate; standing, they line its front edge.
+    function layout() {
+      const W = stage.clientWidth;
+      if (!W) return;
+      wide = W;
+      const tall = W < 560, H = tall ? Math.round(Math.max(520, W * 1.5)) : Math.round(Math.max(300, Math.min(360, W * 0.36)));
+      stage.style.height = H + 'px';
+      REST = tall ? [-9, 46] : [-14, 50];
+      el.classList.toggle('tall', tall);
+      const r = plan(TREE[tall ? 'tall' : 'wide'], 0, 0, W, H, {});
+      order.forEach((s) => {
+        const b = box[s], { x, y, w, h } = r[s];
+        b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.width = w - 4 + 'px'; b.style.height = h - 4 + 'px';
+        b.classList.toggle('tight', w < 100);
+        const n = mine[s].length;
+        if (!n) return;
+        const ph = 20, fit = (pw) => Math.max(1, Math.floor((w - 12) / (pw + 4)));
+        const full = w > 96 && Math.ceil(n / fit(78)) * (ph + 4) + 66 <= h, pw = full ? 78 : 34, per = fit(pw), rows = Math.ceil(n / per);
+        b.classList.toggle('full', full);
+        mine[s].forEach((c, i) => {
+          const pin = $(`.sec-pin[data-pin="${c}"]`, b), stem = $(`.sec-stem[data-pin="${c}"]`, b);
+          const px = up ? (w - 4) * (i + 0.5) / n : 7 + (i % per) * (pw + 4) + pw / 2;
+          const py = up ? h - 3 : h - 4 - 7 - (rows - Math.floor(i / per)) * (ph + 4) + 4 + ph / 2;
+          pin.style.left = stem.style.left = px + 'px'; pin.style.top = stem.style.top = py + 'px';
+          pin.style.width = (up ? 34 : pw) + 'px';
+        });
+      });
+    }
+
+    function paint() {
+      order.forEach((s) => {
+        const b = box[s], v = move(s), face = $('.sec-face', b);
+        b.style.setProperty('--heat', v == null ? '0%' : /--heat:(\d+%)/.exec(heatOf(v))[1]);
+        b.style.setProperty('--heat-c', /--heat-c:(.*)$/.exec(heatOf(v))[1]);
+        b.style.setProperty('--z', up ? lift(v).toFixed(1) : 0);
+        b.classList.toggle('none', v == null);
+        b.classList.toggle('on', s === sel);
+        rollText($('.sec-chg', b), v == null ? 'No price' : pctTxt(v), v >= 0);
+        face.setAttribute('aria-pressed', String(s === sel));
+        face.setAttribute('aria-label', `${name(s)}, ${s}, ${all[s].weight.toFixed(1)}% of the S&P 500, ${v == null ? 'no price right now' : way(v) + ' today'}.` +
+          (mine[s].length ? ' My names here: ' + mine[s].map((c) => c + ' ' + (own(c) == null ? 'not priced' : way(own(c)))).join(', ') + '.' : ''));
+        mine[s].forEach((c) => {
+          const p = $(`.sec-pin[data-pin="${c}"]`, b), stem = $(`.sec-stem[data-pin="${c}"]`, b), o = own(c), from = lift(v), to = o == null ? from : lift(o);
+          p.setAttribute('style', p.getAttribute('style').replace(/--[\w-]+:[^;]*;?/g, '') + ';' + heatOf(o) + `;--pz:${up ? to.toFixed(1) : 1}`);
+          $('span', p).textContent = o == null ? '—' : pctTxt(o);
+          stem.style.setProperty('--from', from.toFixed(1)); stem.style.setProperty('--len', (to - from).toFixed(1));
+        });
+      });
+      read();
+    }
+
+    // The comparison in words, then one row per name: its sector is the upright bar, the name is the amber dot.
+    function read() {
+      const S = move(sel), list = mine[sel], spx = quoteFor('S&P 500');
+      const say = $('.sec-say', el), rows = $('.sec-rows', el);
+      let text, html = '';
+      if (list.length) {
+        text = verdict(list[0], sel)[1];
+        const vs = list.map(own).concat(S).filter((v) => v != null), m = Math.max(1, ...vs.map(Math.abs)) * 1.12, X = (v) => (50 + v / m * 50).toFixed(1);
+        html = `<p class="sec-key"><i class="k-bar"></i>${esc(name(sel))}${S == null ? ', no price' : ' ' + esc(pctTxt(S))}<i class="k-dot"></i>The stock</p>` + list.map((c) => {
+          const o = own(c), g = o != null && S != null;
+          return `<button type="button" class="sec-row" data-sheet="${c}" aria-label="${esc(`${c}, ${o == null ? 'not priced' : way(o)}. ${verdict(c, sel)[0]}. Open its quote sheet.`)}"><b>${c}</b><span class="sec-track"><i class="t-zero"></i>${g ? `<i class="t-gap ${o >= S ? 'up' : 'down'}" style="left:${X(Math.min(o, S))}%;width:${(Math.abs(o - S) / m * 50).toFixed(1)}%"></i>` : ''}${S == null ? '' : `<i class="t-sec" style="left:${X(S)}%"></i>`}${o == null ? '' : `<i class="t-dot" style="left:${X(o)}%"></i>`}</span><span class="sec-own">${o == null ? '—' : esc(pctTxt(o))}</span><span class="sec-tag">${esc(verdict(c, sel)[0])}</span></button>`;
+        }).join('');
+      } else if (S == null) text = `${name(sel)} has no price right now.`;
+      else text = `${name(sel)} is ${way(S)}${spx ? ', against ' + pctTxt(Number(spx.pct)) + ' for the S&P 500' : ''}. None of my names sit here.`;
+      setText(say, text);
+      if (rows.innerHTML !== html) {
+        const f = document.activeElement && rows.contains(document.activeElement) ? document.activeElement.dataset.sheet : null;
+        rows.innerHTML = html;
+        const back = f && $(`[data-sheet="${f}"]`, rows); if (back) back.focus({ preventScroll: true });
+      }
+    }
+
+    // Standing up, turning, and swinging back to face you.
+    let yaw = 0, vy = 0, tilt = 0, vt = 0, raf = 0, last = 0, drag = null, dragged = false;
+    const pose = () => { map.style.setProperty('--yaw', yaw.toFixed(2) + 'deg'); map.style.setProperty('--tilt', tilt.toFixed(2) + 'deg'); };
+    function frame(t) {
+      const dt = Math.min(0.033, (t - last) / 1000 || 0.016); last = t; raf = 0;
+      if (!drag) {
+        const ty = up ? REST[0] : 0, tt = up ? REST[1] : 0;
+        yaw += vy * dt; tilt += vt * dt;
+        if (Math.abs(vy) < 200 || !up) vy += ((ty + Math.round((yaw - ty) / 360) * 360 - yaw) * 26 - vy * 8) * dt; else vy *= Math.exp(-dt * 1.3);
+        vt += ((tt - tilt) * 60 - vt * 13) * dt;
+        const home = ty + Math.round((yaw - ty) / 360) * 360;
+        if (Math.abs(vy) + Math.abs(vt) < 0.4 && Math.abs(home - yaw) + Math.abs(tt - tilt) < 0.15) { yaw = ty; tilt = tt; vy = vt = 0; pose(); return; }
+      }
+      pose(); raf = requestAnimationFrame(frame);
+    }
+    function wake() {
+      if (still.matches) { if (!drag) { yaw = up ? REST[0] : 0; tilt = up ? REST[1] : 0; } pose(); return; }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    }
+    function stand(v) {
+      if (up === v) return;
+      up = v; el.classList.toggle('standing', up);
+      btn.textContent = up ? 'Lay it flat' : 'Stand it up'; btn.setAttribute('aria-pressed', String(up));
+      layout(); paint(); wake();
+    }
+    btn.addEventListener('click', () => stand(!up));
+    map.addEventListener('click', (e) => {
+      const f = e.target.closest('.sec-face');
+      if (!f || (dragged && e.detail)) return;   // the end of a drag is not a press; the keyboard's click has no detail
+      const s = f.parentNode.dataset.sec, same = s === sel;
+      sel = s;
+      if (up && same) stand(false); else { stand(true); paint(); }
+    });
+    stage.addEventListener('pointerdown', (e) => { dragged = false; if (up && !e.button) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, t: e.timeStamp }; });
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!dragged && Math.abs(e.clientX - drag.x0) < 6) return;
+      if (!dragged) { dragged = true; stage.setPointerCapture(e.pointerId); stage.classList.add('is-drag'); }
+      const dt = Math.max(0.004, (e.timeStamp - drag.t) / 1000), dx = -(e.clientX - drag.x) * 0.35;
+      yaw += dx; if (e.pointerType === 'mouse') tilt = Math.max(20, Math.min(72, tilt - (e.clientY - drag.y) * 0.25));
+      vy = vy * 0.55 + Math.max(-900, Math.min(900, dx / dt)) * 0.45;
+      drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp; wake();
+    });
+    const drop = (e) => { if (!drag || e.pointerId !== drag.id) return; if (e.timeStamp - drag.t > 90) vy = 0; drag = null; stage.classList.remove('is-drag'); if (up) wake(); };
+    addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+    el.addEventListener('keydown', (e) => {
+      if (!up) return;
+      if (e.key === 'Escape') { e.stopPropagation(); stand(false); }
+      if (!still.matches && e.target.closest('.sec-face') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); vy += e.key === 'ArrowLeft' ? 160 : -160; wake(); }
+    });
+    if ('IntersectionObserver' in window) new IntersectionObserver((en) => { if (!en[0].isIntersecting && up) stand(false); }).observe(stage);
+    if ('ResizeObserver' in window) new ResizeObserver(() => { if (stage.clientWidth !== wide) layout(); }).observe(stage);
+
+    // Pointing at one of my names on the board lights the sector it belongs to.
+    const host = $('#boardBody');
+    const point = (e) => {
+      const t = e.type !== 'pointerout' && e.type !== 'focusout' && e.target.closest('.tile.has-read'), s = t && coverage[t.dataset.sheet] && coverage[t.dataset.sheet].sector;
+      order.forEach((k) => box[k].classList.toggle('hot', k === s));
+    };
+    ['pointerover', 'pointerout', 'focusin', 'focusout'].forEach((n) => host.addEventListener(n, point));
+
+    return {
+      line,
+      set(items) { data = items; renderBoard(); },
+      // Called at the end of renderBoard(), which may just have rebuilt everything around the map.
+      sync() {
+        if (!data) return;
+        if (!el.isConnected) { const m = $('.bg-markets', host); host.insertBefore(el, m); host.classList.add('has-sectors'); layout(); }
+        paint();
+      }
+    };
+  })();
 
   // ───────────────────────── Hologram charts ─────────────────────────
   // Press a tile and its day line lifts off the board as a curved wall of light standing on a ring. Drag turns
@@ -2586,7 +2802,7 @@
       return;
     }
     const tile = e.target.closest('[data-sheet]');
-    if (tile) { if (!tile.closest('#boardBody') || !holo.open(tile)) openSheet(tile.dataset.sheet, tile); return; }
+    if (tile) { if (!tile.matches('#boardBody .tile') || !holo.open(tile)) openSheet(tile.dataset.sheet, tile); return; }
     const opener = e.target.closest('[data-open]');
     if (opener) {
       if (sheet.open) sheet.close();
