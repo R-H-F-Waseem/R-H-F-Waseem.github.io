@@ -56,7 +56,9 @@ private projects, no keys or secrets, no personal details.
 *Read this first. Whoever finishes a working session replaces this section, so it always holds
 the current state in under 20 lines. Handoffs hold the detail; keep each under 50 lines.*
 
-- **Updated:** 18 December 2026, cloud session. Latest handoff: `36`.
+- **Updated:** 31 December 2026, cloud session. Latest handoff: `37`.
+- **Waiting for the owner, sector map:** mocked up on branch `claude/sector-map` (no pull request). Decision: build it or not,
+  and beside the Markets tiles or in their place (recommended: in their place). Relay plan is in `37`.
 - **Lower half, one task at a time (owner's rule):** 1. closing print with Night shift folded in, 2. submission
   slip, 3. Guess the chart as an easter egg. See `13` and `14`.
 - **Item 1 live:** the closing print merged as pull request 34 (17 December) and is confirmed on the live
